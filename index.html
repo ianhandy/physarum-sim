@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Physarum Transport Networks</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0a0600; overflow: hidden; font-family: 'SF Mono', 'Fira Code', monospace; }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+#controls {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 260px;
+  background: rgba(18, 10, 2, 0.92);
+  border: 1px solid rgba(221, 193, 101, 0.15);
+  border-radius: 8px;
+  padding: 16px;
+  color: #DDC165;
+  font-size: 11px;
+  backdrop-filter: blur(12px);
+  z-index: 10;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  transition: opacity 0.3s;
+}
+#controls.hidden { opacity: 0; pointer-events: none; }
+
+#controls h2 {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: #FFE9A3;
+  letter-spacing: 0.5px;
+}
+.control-group { margin-bottom: 10px; }
+.control-group label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+  color: #DDC165;
+  opacity: 0.8;
+}
+.control-group label span.val { color: #FFE9A3; font-weight: 600; }
+input[type="range"] {
+  width: 100%;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(221, 193, 101, 0.2);
+  border-radius: 2px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #DDC165;
+  cursor: pointer;
+}
+
+#presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+#presets button {
+  padding: 4px 8px;
+  background: rgba(221, 193, 101, 0.1);
+  border: 1px solid rgba(221, 193, 101, 0.25);
+  border-radius: 4px;
+  color: #DDC165;
+  font-size: 10px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+#presets button:hover, #presets button.active {
+  background: rgba(221, 193, 101, 0.25);
+  border-color: #DDC165;
+  color: #FFE9A3;
+}
+
+#stats {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  color: rgba(221, 193, 101, 0.5);
+  font-family: inherit;
+  font-size: 11px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+#hint {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(221, 193, 101, 0.3);
+  font-family: inherit;
+  font-size: 10px;
+  z-index: 10;
+  pointer-events: none;
+  transition: opacity 2s;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="stats">
+  <div id="fps">60 fps</div>
+  <div id="agentCount">0 agents</div>
+</div>
+
+<div id="controls">
+  <h2>PHYSARUM</h2>
+
+  <div id="presets">
+    <button data-preset="organic" class="active">Organic</button>
+    <button data-preset="dense">Dense Web</button>
+    <button data-preset="sparse">Sparse</button>
+    <button data-preset="pulsating">Pulsating</button>
+    <button data-preset="spiral">Spiral</button>
+  </div>
+
+  <div class="control-group">
+    <label>Agents <span class="val" id="vAgents">500K</span></label>
+    <input type="range" id="pAgents" min="0" max="5" step="1" value="3">
+  </div>
+  <div class="control-group">
+    <label>Sensor Angle <span class="val" id="vSensorAngle">22.5°</span></label>
+    <input type="range" id="pSensorAngle" min="5" max="90" step="0.5" value="22.5">
+  </div>
+  <div class="control-group">
+    <label>Sensor Distance <span class="val" id="vSensorDist">9.0</span></label>
+    <input type="range" id="pSensorDist" min="1" max="64" step="0.5" value="9">
+  </div>
+  <div class="control-group">
+    <label>Rotation Speed <span class="val" id="vRotSpeed">45°</span></label>
+    <input type="range" id="pRotSpeed" min="1" max="180" step="1" value="45">
+  </div>
+  <div class="control-group">
+    <label>Move Speed <span class="val" id="vMoveSpeed">1.0</span></label>
+    <input type="range" id="pMoveSpeed" min="0.1" max="5" step="0.1" value="1">
+  </div>
+  <div class="control-group">
+    <label>Deposit Amount <span class="val" id="vDeposit">5.0</span></label>
+    <input type="range" id="pDeposit" min="0.1" max="20" step="0.1" value="5">
+  </div>
+  <div class="control-group">
+    <label>Decay Rate <span class="val" id="vDecay">0.90</span></label>
+    <input type="range" id="pDecay" min="0.80" max="0.999" step="0.001" value="0.9">
+  </div>
+  <div class="control-group">
+    <label>Diffusion <span class="val" id="vDiffusion">1.0</span></label>
+    <input type="range" id="pDiffusion" min="0" max="1" step="0.01" value="1">
+  </div>
+</div>
+
+<div id="hint">Click to spawn agents · Shift+click for food source · H to toggle controls</div>
+
+<script src="physarum.js"></script>
+</body>
+</html>
