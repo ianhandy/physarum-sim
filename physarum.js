@@ -274,7 +274,7 @@ class PhysarumSim {
 
     // Params
     this.params = { ...PRESETS.organic };
-    this.agentCountIdx = 3; // 256K default — we'll ramp up
+    this.agentCountIdx = 4; // 500K default
     this.trailSize = 2048;
 
     this.resize();
@@ -643,10 +643,13 @@ class PhysarumSim {
       }
     }
 
-    // Simulation passes
-    this.passAgentUpdate();
-    this.passDeposit();
-    this.passDiffuse();
+    // Simulation passes (multiple steps per frame for faster network formation)
+    const stepsPerFrame = 3;
+    for (let i = 0; i < stepsPerFrame; i++) {
+      this.passAgentUpdate();
+      this.passDeposit();
+      this.passDiffuse();
+    }
     this.passDisplay();
 
     this.frame++;
