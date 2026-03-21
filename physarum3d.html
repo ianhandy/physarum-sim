@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physarum 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0600; overflow: hidden; font-family: 'SF Mono', 'Fira Code', monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  #stats {
+    position: fixed; top: 12px; left: 12px; color: #DDC165; font-size: 11px;
+    opacity: 0.6; pointer-events: none; line-height: 1.5;
+  }
+  #subtitle { font-size: 9px; color: #DDC165; opacity: 0.4; margin-top: 2px; }
+
+  #controls {
+    position: fixed; top: 12px; right: 12px; width: 240px; padding: 14px;
+    background: rgba(18,10,2,0.92); border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 10px; color: #DDC165; font-size: 11px;
+    max-height: calc(100vh - 24px); overflow-y: auto;
+  }
+  #controls h2 { font-size: 13px; letter-spacing: 0.15em; color: #FFE9A3; margin-bottom: 10px; }
+  .preset-row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preset-btn {
+    padding: 3px 8px; border: 1px solid rgba(221,193,101,0.3); border-radius: 4px;
+    background: transparent; color: #DDC165; font-family: inherit; font-size: 10px;
+    cursor: pointer; letter-spacing: 0.05em;
+  }
+  .preset-btn:hover { border-color: #E5591C; color: #FFE9A3; }
+  .ctrl-row { margin-bottom: 6px; }
+  .ctrl-label { display: flex; justify-content: space-between; margin-bottom: 1px; font-size: 10px; }
+  .ctrl-label span:last-child { color: #FFE9A3; }
+  input[type="range"] {
+    width: 100%; -webkit-appearance: none; height: 3px; border-radius: 2px;
+    background: rgba(221,193,101,0.2); outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+    background: #DDC165; cursor: pointer; border: 2px solid #0a0600;
+  }
+
+  #hint {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    color: #DDC165; font-size: 10px; opacity: 0.3; pointer-events: none;
+    text-align: center;
+  }
+
+  #help-btn {
+    position: fixed; bottom: 12px; right: 12px; width: 36px; height: 36px;
+    border-radius: 50%; border: 1px solid rgba(221,193,101,0.3);
+    background: rgba(18,10,2,0.8); color: #DDC165; font-size: 16px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  #help-btn:hover { border-color: #E5591C; }
+
+  @media (max-width: 640px) {
+    #controls { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="stats">
+  <div id="fps">-- fps</div>
+  <div id="agent-count">0 agents</div>
+  <div id="subtitle">3D slime mold transport network</div>
+</div>
+
+<div id="controls">
+  <h2>PHYSARUM 3D</h2>
+  <div class="preset-row">
+    <button class="preset-btn" data-preset="tendrils">Tendrils</button>
+    <button class="preset-btn" data-preset="coral">Coral</button>
+    <button class="preset-btn" data-preset="dense">Dense</button>
+    <button class="preset-btn" data-preset="sparse">Sparse</button>
+    <button class="preset-btn" data-preset="pulse">Pulse</button>
+  </div>
+
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Agents</span><span id="v-agents">60K</span></div>
+    <input type="range" id="r-agents" min="0" max="4" step="1" value="2">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Sensor Angle</span><span id="v-sa">30°</span></div>
+    <input type="range" id="r-sa" min="5" max="90" step="1" value="30">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Sensor Distance</span><span id="v-sd">6</span></div>
+    <input type="range" id="r-sd" min="1" max="25" step="1" value="6">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Rotation Speed</span><span id="v-rs">45°</span></div>
+    <input type="range" id="r-rs" min="5" max="180" step="1" value="45">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Move Speed</span><span id="v-ms">1.0</span></div>
+    <input type="range" id="r-ms" min="0.2" max="3" step="0.1" value="1">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Deposit</span><span id="v-dep">0.80</span></div>
+    <input type="range" id="r-dep" min="0.1" max="3.0" step="0.05" value="0.8">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Decay</span><span id="v-dec">0.900</span></div>
+    <input type="range" id="r-dec" min="0.78" max="0.96" step="0.005" value="0.90">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Ray Steps</span><span id="v-ray">80</span></div>
+    <input type="range" id="r-ray" min="32" max="160" step="8" value="80">
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label"><span>Brightness</span><span id="v-bri">4.0</span></div>
+    <input type="range" id="r-bri" min="0.5" max="12" step="0.1" value="4">
+  </div>
+</div>
+
+<div id="hint">Drag to orbit · Scroll to zoom · H to toggle controls</div>
+<button id="help-btn">?</button>
+
+<script>
+"use strict";
+
+// ── Config ────────────────────────────────────────────────────────────────────
+const V = 96; // Volume resolution: 96^3 = 885K voxels
+const AGENT_COUNTS = [10000, 30000, 60000, 100000, 180000];
+let numAgents = AGENT_COUNTS[2];
+
+const P = {
+  sensorAngle: 30, sensorDist: 6, rotSpeed: 45,
+  moveSpeed: 1.0, deposit: 0.8, decay: 0.90,
+  raySteps: 80, brightness: 4.0
+};
+
+const presets = {
+  tendrils: { sensorAngle: 20, sensorDist: 9, rotSpeed: 30, moveSpeed: 1.2, deposit: 0.6, decay: 0.92, brightness: 4.5 },
+  coral:    { sensorAngle: 45, sensorDist: 5, rotSpeed: 60, moveSpeed: 0.7, deposit: 1.2, decay: 0.89, brightness: 3.5 },
+  dense:    { sensorAngle: 25, sensorDist: 5, rotSpeed: 40, moveSpeed: 0.5, deposit: 1.5, decay: 0.93, brightness: 2.5 },
+  sparse:   { sensorAngle: 35, sensorDist: 14, rotSpeed: 25, moveSpeed: 1.8, deposit: 0.4, decay: 0.85, brightness: 5.0 },
+  pulse:    { sensorAngle: 55, sensorDist: 6, rotSpeed: 90, moveSpeed: 1.0, deposit: 1.0, decay: 0.86, brightness: 4.0 },
+};
+
+// ── Agent State (CPU) ─────────────────────────────────────────────────────────
+// Each agent: [x, y, z, dx, dy, dz] all floats
+let agents;
+
+function initAgents() {
+  agents = new Float32Array(numAgents * 6);
+  for (let i = 0; i < numAgents; i++) {
+    const o = i * 6;
+    // Start in a sphere near center — wider for larger volume
+    const r = 0.25 * Math.cbrt(Math.random());
+    const theta = Math.acos(2 * Math.random() - 1);
+    const phi = Math.random() * Math.PI * 2;
+    agents[o]   = 0.5 + r * Math.sin(theta) * Math.cos(phi);
+    agents[o+1] = 0.5 + r * Math.sin(theta) * Math.sin(phi);
+    agents[o+2] = 0.5 + r * Math.cos(theta);
+    // Random direction
+    const dt = Math.acos(2 * Math.random() - 1);
+    const dp = Math.random() * Math.PI * 2;
+    agents[o+3] = Math.sin(dt) * Math.cos(dp);
+    agents[o+4] = Math.sin(dt) * Math.sin(dp);
+    agents[o+5] = Math.cos(dt);
+  }
+}
+initAgents();
+
+// ── Volume (CPU) ──────────────────────────────────────────────────────────────
+let volume = new Float32Array(V * V * V);
+
+function vIdx(x, y, z) {
+  // Wrap
+  x = ((x % V) + V) % V;
+  y = ((y % V) + V) % V;
+  z = ((z % V) + V) % V;
+  return x + y * V + z * V * V;
+}
+
+function sampleVol(x, y, z) {
+  // Nearest-neighbor sample in voxel coords
+  const ix = Math.floor(x) | 0;
+  const iy = Math.floor(y) | 0;
+  const iz = Math.floor(z) | 0;
+  return volume[vIdx(ix, iy, iz)];
+}
+
+// ── Simulation Step ───────────────────────────────────────────────────────────
+function simulate() {
+  const sa = P.sensorAngle * Math.PI / 180;
+  const sd = P.sensorDist;
+  const rs = P.rotSpeed * Math.PI / 180;
+  const ms = P.moveSpeed;
+  const dep = P.deposit;
+
+  for (let i = 0; i < numAgents; i++) {
+    const o = i * 6;
+    let px = agents[o], py = agents[o+1], pz = agents[o+2];
+    let dx = agents[o+3], dy = agents[o+4], dz = agents[o+5];
+
+    // Normalize direction
+    let dl = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    if (dl < 0.001) { dx = 0; dy = 0; dz = 1; dl = 1; }
+    dx /= dl; dy /= dl; dz /= dl;
+
+    // Build local frame: dir, right, up
+    let ux, uy, uz; // "up" perpendicular
+    if (Math.abs(dy) < 0.9) { ux = 0; uy = 1; uz = 0; }
+    else { ux = 1; uy = 0; uz = 0; }
+    // right = dir × up
+    let rx = dy * uz - dz * uy;
+    let ry = dz * ux - dx * uz;
+    let rz = dx * uy - dy * ux;
+    let rl = Math.sqrt(rx*rx + ry*ry + rz*rz);
+    rx /= rl; ry /= rl; rz /= rl;
+    // true up = right × dir
+    ux = ry * dz - rz * dy;
+    uy = rz * dx - rx * dz;
+    uz = rx * dy - ry * dx;
+
+    // Sensor directions: center, and 4 cardinal offsets in the perpendicular plane
+    const cs = Math.cos(sa), ss = Math.sin(sa);
+
+    // Sensor positions in voxel space
+    const vx = px * V, vy = py * V, vz = pz * V;
+
+    const cVal = sampleVol(vx + dx * sd, vy + dy * sd, vz + dz * sd);
+
+    // 4 sensors offset by sensorAngle
+    const s1x = dx * cs + rx * ss, s1y = dy * cs + ry * ss, s1z = dz * cs + rz * ss;
+    const s2x = dx * cs - rx * ss, s2y = dy * cs - ry * ss, s2z = dz * cs - rz * ss;
+    const s3x = dx * cs + ux * ss, s3y = dy * cs + uy * ss, s3z = dz * cs + uz * ss;
+    const s4x = dx * cs - ux * ss, s4y = dy * cs - uy * ss, s4z = dz * cs - uz * ss;
+
+    const v1 = sampleVol(vx + s1x * sd, vy + s1y * sd, vz + s1z * sd);
+    const v2 = sampleVol(vx + s2x * sd, vy + s2y * sd, vz + s2z * sd);
+    const v3 = sampleVol(vx + s3x * sd, vy + s3y * sd, vz + s3z * sd);
+    const v4 = sampleVol(vx + s4x * sd, vy + s4y * sd, vz + s4z * sd);
+
+    // Find best
+    let best = cVal, bestIdx = 0;
+    if (v1 > best) { best = v1; bestIdx = 1; }
+    if (v2 > best) { best = v2; bestIdx = 2; }
+    if (v3 > best) { best = v3; bestIdx = 3; }
+    if (v4 > best) { best = v4; bestIdx = 4; }
+
+    // Rotate toward best (or random if center wins)
+    if (bestIdx === 0) {
+      // Random small perturbation
+      const rAng = (Math.random() - 0.5) * rs * 0.3;
+      const rAx = Math.random() > 0.5 ? 1 : 0; // rotate around right or up
+      if (rAx) {
+        dx += rx * Math.sin(rAng); dy += ry * Math.sin(rAng); dz += rz * Math.sin(rAng);
+      } else {
+        dx += ux * Math.sin(rAng); dy += uy * Math.sin(rAng); dz += uz * Math.sin(rAng);
+      }
+    } else {
+      // Blend direction toward the winning sensor direction
+      const blend = rs * 0.15; // smaller = smoother turns
+      if (bestIdx === 1) { dx += rx * blend; dy += ry * blend; dz += rz * blend; }
+      else if (bestIdx === 2) { dx -= rx * blend; dy -= ry * blend; dz -= rz * blend; }
+      else if (bestIdx === 3) { dx += ux * blend; dy += uy * blend; dz += uz * blend; }
+      else { dx -= ux * blend; dy -= uy * blend; dz -= uz * blend; }
+    }
+
+    // Normalize
+    dl = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    dx /= dl; dy /= dl; dz /= dl;
+
+    // Move
+    const step = ms / V;
+    px += dx * step;
+    py += dy * step;
+    pz += dz * step;
+
+    // Wrap to [0,1)
+    px = px - Math.floor(px);
+    py = py - Math.floor(py);
+    pz = pz - Math.floor(pz);
+
+    // Deposit
+    const vi = vIdx(Math.floor(px * V), Math.floor(py * V), Math.floor(pz * V));
+    volume[vi] += dep;
+
+    agents[o] = px; agents[o+1] = py; agents[o+2] = pz;
+    agents[o+3] = dx; agents[o+4] = dy; agents[o+5] = dz;
+  }
+
+  // Diffuse + decay: light blur + aggressive decay to maintain structure
+  const decay = P.decay;
+  const next = new Float32Array(V * V * V);
+  for (let z = 0; z < V; z++) {
+    for (let y = 0; y < V; y++) {
+      for (let x = 0; x < V; x++) {
+        const idx = x + y * V + z * V * V;
+        const c = volume[idx];
+        // Average of 6 face neighbors
+        let nSum = 0, nCnt = 0;
+        if (x > 0)   { nSum += volume[idx - 1]; nCnt++; }
+        if (x < V-1) { nSum += volume[idx + 1]; nCnt++; }
+        if (y > 0)   { nSum += volume[idx - V]; nCnt++; }
+        if (y < V-1) { nSum += volume[idx + V]; nCnt++; }
+        if (z > 0)   { nSum += volume[idx - V*V]; nCnt++; }
+        if (z < V-1) { nSum += volume[idx + V*V]; nCnt++; }
+        // Blend only 15% with neighbors to preserve structure
+        const blurred = c * 0.85 + (nSum / nCnt) * 0.15;
+        next[idx] = Math.min(blurred * decay, 20.0); // clamp to prevent runaway
+      }
+    }
+  }
+  volume = next;
+}
+
+// ── WebGL2: Ray March Display ─────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+if (!gl) { document.body.innerHTML = '<p style="color:#DDC165;padding:40px">WebGL2 required</p>'; throw 0; }
+
+function mkShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw 0; }
+  return s;
+}
+function mkProg(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, mkShader(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mkShader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(p)); throw 0; }
+  return p;
+}
+
+const VERT = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0, 1); }`;
+
+const FRAG = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+
+uniform sampler3D u_vol;
+uniform mat4 u_invVP;
+uniform vec3 u_cam;
+uniform float u_steps;
+uniform float u_bright;
+
+in vec2 v_uv;
+out vec4 frag;
+
+vec3 colorRamp(float t) {
+  vec3 dark  = vec3(0.141, 0.071, 0.0);
+  vec3 amber = vec3(0.867, 0.757, 0.396);
+  vec3 gold  = vec3(1.0, 0.914, 0.639);
+  vec3 hot   = vec3(1.0, 0.98, 0.95);
+  if (t < 0.3) return mix(dark, amber, t / 0.3);
+  if (t < 0.65) return mix(amber, gold, (t - 0.3) / 0.35);
+  return mix(gold, hot, min((t - 0.65) / 0.35, 1.0));
+}
+
+vec2 boxHit(vec3 ro, vec3 rd) {
+  vec3 t0 = -ro / rd, t1 = (vec3(1) - ro) / rd;
+  vec3 mn = min(t0, t1), mx = max(t0, t1);
+  return vec2(max(max(mn.x, mn.y), mn.z), min(min(mx.x, mx.y), mx.z));
+}
+
+void main() {
+  vec2 ndc = v_uv * 2.0 - 1.0;
+  vec4 wn = u_invVP * vec4(ndc, -1, 1);
+  vec4 wf = u_invVP * vec4(ndc,  1, 1);
+  vec3 ro = u_cam;
+  vec3 rd = normalize(wf.xyz / wf.w - wn.xyz / wn.w);
+
+  vec2 t = boxHit(ro, rd);
+  if (t.x > t.y || t.y < 0.0) { frag = vec4(0.039, 0.024, 0.0, 1); return; }
+  t.x = max(t.x, 0.0);
+
+  float dt = (t.y - t.x) / u_steps;
+  vec3 acc = vec3(0);
+  float T = 1.0;
+
+  for (float i = 0.0; i < 192.0; i++) {
+    if (i >= u_steps || T < 0.01) break;
+    vec3 p = ro + rd * (t.x + (i + 0.5) * dt);
+    float raw = texture(u_vol, p).r;
+    float d = raw * u_bright * 0.05;
+
+    vec3 emit = colorRamp(clamp(d, 0.0, 1.0)) * d * dt * 40.0;
+    float absorb = d * dt * 25.0;
+    acc += emit * T;
+    T *= exp(-absorb);
+  }
+
+  vec3 bg = vec3(0.039, 0.024, 0.0);
+  vec3 c = acc + bg * T;
+  c = 1.0 - exp(-c * 1.5);
+
+  frag = vec4(c, 1);
+}`;
+
+const prog = mkProg(VERT, FRAG);
+const u = {};
+['u_vol','u_invVP','u_cam','u_steps','u_bright'].forEach(n => u[n] = gl.getUniformLocation(prog, n));
+
+// Quad
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const a = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(a);
+gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+
+// 3D Texture
+const volTex = gl.createTexture();
+const hasFloatLinear = gl.getExtension('OES_texture_float_linear');
+gl.bindTexture(gl.TEXTURE_3D, volTex);
+gl.texImage3D(gl.TEXTURE_3D, 0, gl.R32F, V, V, V, 0, gl.RED, gl.FLOAT, null);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, hasFloatLinear ? gl.LINEAR : gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, hasFloatLinear ? gl.LINEAR : gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.REPEAT);
+
+// ── Camera ────────────────────────────────────────────────────────────────────
+let camDist = 2.2, camTh = 0.9, camPh = 0.5;
+let tDist = camDist, tTh = camTh, tPh = camPh;
+let dragging = false, lm = [0,0];
+
+function camPos() {
+  return [
+    0.5 + camDist * Math.sin(camTh) * Math.cos(camPh),
+    0.5 + camDist * Math.cos(camTh),
+    0.5 + camDist * Math.sin(camTh) * Math.sin(camPh)
+  ];
+}
+
+// Mat4 helpers
+const sub = (a,b) => [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm = v => { const l=Math.sqrt(dot(v,v)); return l>0?[v[0]/l,v[1]/l,v[2]/l]:[0,0,1]; };
+
+function perspective(fov, asp, n, f) {
+  const t=1/Math.tan(fov/2), nf=1/(n-f);
+  return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+}
+function lookAt(e, c, up) {
+  const z=norm(sub(e,c)), x=norm(cross(up,z)), y=cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,e),-dot(y,e),-dot(z,e),1]);
+}
+function mul(a,b) {
+  const r=new Float32Array(16);
+  for(let i=0;i<4;i++) for(let j=0;j<4;j++) for(let k=0;k<4;k++) r[j*4+i]+=a[k*4+i]*b[j*4+k];
+  return r;
+}
+function inv4(m) {
+  const v=new Float32Array(16);
+  v[0]=m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+  v[4]=-m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+  v[8]=m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+  v[12]=-m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+  v[1]=-m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+  v[5]=m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+  v[9]=-m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+  v[13]=m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+  v[2]=m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+  v[6]=-m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+  v[10]=m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+  v[14]=-m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+  v[3]=-m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+  v[7]=m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+  v[11]=-m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+  v[15]=m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+  const d=m[0]*v[0]+m[1]*v[4]+m[2]*v[8]+m[3]*v[12];
+  if(Math.abs(d)<1e-10) return new Float32Array(16);
+  for(let i=0;i<16;i++) v[i]/=d;
+  return v;
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────────
+canvas.addEventListener('mousedown', e => { dragging = true; lm = [e.clientX, e.clientY]; });
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  tPh -= (e.clientX - lm[0]) * 0.005;
+  tTh = Math.max(0.1, Math.min(Math.PI-0.1, tTh - (e.clientY - lm[1]) * 0.005));
+  lm = [e.clientX, e.clientY];
+});
+window.addEventListener('mouseup', () => dragging = false);
+canvas.addEventListener('wheel', e => { e.preventDefault(); tDist = Math.max(0.8, Math.min(5, tDist + e.deltaY * 0.002)); }, {passive:false});
+
+let lt = null;
+canvas.addEventListener('touchstart', e => { if(e.touches.length===1) { dragging=true; lt=[e.touches[0].clientX,e.touches[0].clientY]; }});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if(e.touches.length===1 && lt) {
+    tPh -= (e.touches[0].clientX-lt[0])*0.005;
+    tTh = Math.max(0.1, Math.min(Math.PI-0.1, tTh-(e.touches[0].clientY-lt[1])*0.005));
+    lt = [e.touches[0].clientX, e.touches[0].clientY];
+  }
+}, {passive:false});
+canvas.addEventListener('touchend', () => { dragging=false; lt=null; });
+
+document.addEventListener('keydown', e => {
+  if(e.key==='h'||e.key==='H') { const c=document.getElementById('controls'); c.style.display=c.style.display==='none'?'':'none'; }
+});
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+const ctrls = [
+  ['r-agents','v-agents', v => { const c=AGENT_COUNTS[Math.round(v)]; if(c!==numAgents){numAgents=c;initAgents();volume.fill(0);} return c>=1000?(c/1000)+'K':c; }],
+  ['r-sa','v-sa', v => { P.sensorAngle=+v; return v+'°'; }],
+  ['r-sd','v-sd', v => { P.sensorDist=+v; return v; }],
+  ['r-rs','v-rs', v => { P.rotSpeed=+v; return v+'°'; }],
+  ['r-ms','v-ms', v => { P.moveSpeed=+v; return (+v).toFixed(1); }],
+  ['r-dep','v-dep', v => { P.deposit=+v; return (+v).toFixed(2); }],
+  ['r-dec','v-dec', v => { P.decay=+v; return (+v).toFixed(3); }],
+  ['r-ray','v-ray', v => { P.raySteps=+v; return v; }],
+  ['r-bri','v-bri', v => { P.brightness=+v; return (+v).toFixed(1); }],
+];
+ctrls.forEach(([rid,vid,fn]) => {
+  document.getElementById(rid).addEventListener('input', function() {
+    document.getElementById(vid).textContent = fn(this.value);
+  });
+});
+
+document.querySelectorAll('.preset-btn').forEach(b => b.addEventListener('click', () => {
+  const p = presets[b.dataset.preset]; if(!p) return;
+  Object.assign(P, p);
+  // Sync sliders
+  document.getElementById('r-sa').value = P.sensorAngle;
+  document.getElementById('v-sa').textContent = P.sensorAngle + '°';
+  document.getElementById('r-sd').value = P.sensorDist;
+  document.getElementById('v-sd').textContent = P.sensorDist;
+  document.getElementById('r-rs').value = P.rotSpeed;
+  document.getElementById('v-rs').textContent = P.rotSpeed + '°';
+  document.getElementById('r-ms').value = P.moveSpeed;
+  document.getElementById('v-ms').textContent = P.moveSpeed.toFixed(1);
+  document.getElementById('r-dep').value = P.deposit;
+  document.getElementById('v-dep').textContent = P.deposit.toFixed(2);
+  document.getElementById('r-dec').value = P.decay;
+  document.getElementById('v-dec').textContent = P.decay.toFixed(3);
+  document.getElementById('r-bri').value = P.brightness;
+  document.getElementById('v-bri').textContent = P.brightness.toFixed(1);
+}));
+
+// ── Resize ────────────────────────────────────────────────────────────────────
+function resize() {
+  const dpr = Math.min(devicePixelRatio, 1.5); // cap for perf
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+}
+addEventListener('resize', resize);
+resize();
+
+// ── Render Loop ───────────────────────────────────────────────────────────────
+let fc = 0, lt2 = performance.now();
+
+function frame() {
+  requestAnimationFrame(frame);
+
+  // Smooth camera + auto-rotate
+  camDist += (tDist - camDist) * 0.08;
+  camTh += (tTh - camTh) * 0.08;
+  camPh += (tPh - camPh) * 0.08;
+  if (!dragging) tPh += 0.002;
+
+  // Simulate
+  simulate();
+
+  // Upload volume to 3D texture
+  gl.bindTexture(gl.TEXTURE_3D, volTex);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, V, V, V, gl.RED, gl.FLOAT, volume);
+
+  // Render
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_3D, volTex);
+  gl.uniform1i(u.u_vol, 0);
+
+  const cp = camPos();
+  const vp = mul(perspective(Math.PI/4, canvas.width/canvas.height, 0.01, 20), lookAt(cp, [.5,.5,.5], [0,1,0]));
+  gl.uniformMatrix4fv(u.u_invVP, false, inv4(vp));
+  gl.uniform3fv(u.u_cam, cp);
+  gl.uniform1f(u.u_steps, P.raySteps);
+  gl.uniform1f(u.u_bright, P.brightness);
+
+  gl.bindVertexArray(vao);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // FPS
+  fc++;
+  const now = performance.now();
+  if (now - lt2 > 500) {
+    document.getElementById('fps').textContent = Math.round(fc / (now - lt2) * 1000) + ' fps';
+    lt2 = now; fc = 0;
+  }
+  document.getElementById('agent-count').textContent = (numAgents/1000) + 'K agents';
+}
+
+frame();
+</script>
+</body>
+</html>

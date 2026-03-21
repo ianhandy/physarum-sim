@@ -1,0 +1,1637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>PHYSARUM — Network Builder 2D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #241200; overflow: hidden;
+    font-family: 'Fira Code', 'SF Mono', monospace;
+    color: #DDC165;
+    -webkit-user-select: none; user-select: none;
+    touch-action: none;
+  }
+  canvas#c { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  canvas#overlay {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    pointer-events: none; z-index: 2;
+  }
+
+  /* ── Shared UI ─────────────────────────────────────────────────── */
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    pointer-events: none; opacity: 0;
+    transition: opacity 0.5s ease, transform 0.4s ease;
+    transform: translateY(8px);
+    z-index: 10;
+  }
+  .screen.active { pointer-events: auto; opacity: 1; transform: translateY(0); }
+  .screen.exiting { opacity: 0; transform: translateY(-12px); pointer-events: none; }
+
+  .btn {
+    display: inline-block; padding: 12px 28px; margin: 6px;
+    border: 1px solid rgba(221,193,101,0.4); border-radius: 6px;
+    background: rgba(18,10,2,0.85); color: #DDC165;
+    font-family: inherit; font-size: 13px; letter-spacing: 0.08em;
+    cursor: pointer; transition: all 0.2s;
+    min-width: 140px; text-align: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover, .btn:active { border-color: #E5591C; color: #FFE9A3; background: rgba(229,89,28,0.15); }
+  .btn.primary { border-color: #E5591C; background: rgba(229,89,28,0.2); color: #FFE9A3; }
+  .btn:disabled { opacity: 0.3; pointer-events: none; }
+
+  /* ── Menu ───────────────────────────────────────────────────────── */
+  #menu-screen { background: rgba(36,18,0,0.6); }
+  .menu-title {
+    font-size: clamp(42px, 10vw, 72px); font-weight: 600;
+    color: #FFE9A3; letter-spacing: 0.2em;
+    text-shadow: 0 0 40px rgba(229,89,28,0.3);
+    margin-bottom: 0;
+  }
+  .menu-sub {
+    font-size: clamp(11px, 2.5vw, 14px); color: #DDC165; opacity: 0.6;
+    letter-spacing: 0.12em; margin-bottom: 32px; font-weight: 300;
+  }
+  .menu-tagline {
+    font-size: 11px; color: #DDC165; opacity: 0.35;
+    margin-top: 28px; font-weight: 300; letter-spacing: 0.05em;
+  }
+
+  /* ── Level Select ──────────────────────────────────────────────── */
+  #level-screen { background: rgba(36,18,0,0.75); overflow-y: auto; }
+  .level-header {
+    font-size: 18px; letter-spacing: 0.15em; color: #FFE9A3;
+    margin-bottom: 20px; margin-top: 20px;
+  }
+  .level-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    max-width: 420px; width: 90%; padding-bottom: 20px;
+  }
+  @media (min-width: 640px) { .level-grid { grid-template-columns: repeat(3, 1fr); max-width: 540px; } }
+  .level-card {
+    padding: 14px 12px; border: 1px solid rgba(221,193,101,0.2);
+    border-radius: 8px; background: rgba(18,10,2,0.8);
+    cursor: pointer; transition: all 0.2s; text-align: center;
+    position: relative; -webkit-tap-highlight-color: transparent;
+  }
+  .level-card:hover { border-color: #E5591C; }
+  .level-card.locked { opacity: 0.35; pointer-events: none; }
+  .level-card .lname { font-size: 11px; margin-bottom: 4px; color: #FFE9A3; font-weight: 500; }
+  .level-card .lstars { font-size: 14px; letter-spacing: 3px; color: #E5591C; }
+  .level-card .lstars .empty { opacity: 0.2; }
+  .level-card .lock-icon {
+    position: absolute; top: 8px; right: 8px; font-size: 12px; opacity: 0.4;
+  }
+  .back-row { margin-top: 16px; margin-bottom: 20px; }
+
+  /* ── Playing HUD ───────────────────────────────────────────────── */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.4s; }
+  #hud.active { opacity: 1; }
+  #hud .hud-el {
+    position: absolute; font-size: 12px; padding: 6px 12px;
+    background: rgba(18,10,2,0.75); border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 6px; pointer-events: auto;
+  }
+  #hud-food { top: 12px; left: 12px; }
+  #hud-nodes { top: 12px; right: 12px; }
+  #hud-level-name { top: 12px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.6; }
+  #hud-timer { bottom: 60px; left: 50%; transform: translateX(-50%); font-size: 18px; color: #E5591C; font-weight: 600; }
+  #hud-timer.hidden { display: none; }
+  #hud-bottom {
+    position: absolute; bottom: 12px; right: 12px;
+    display: flex; gap: 8px;
+  }
+  #hud-bottom .hud-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid rgba(221,193,101,0.3); background: rgba(18,10,2,0.8);
+    color: #DDC165; font-size: 16px; cursor: pointer; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+    font-family: inherit; transition: all 0.2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #hud-bottom .hud-btn:hover { border-color: #E5591C; }
+
+  /* ── Success ───────────────────────────────────────────────────── */
+  #success-screen { background: rgba(36,18,0,0.7); }
+  .success-title {
+    font-size: clamp(32px, 8vw, 52px); font-weight: 600;
+    color: #FFE9A3; letter-spacing: 0.15em;
+    text-shadow: 0 0 30px rgba(229,89,28,0.4);
+    margin-bottom: 12px;
+  }
+  .success-stars { font-size: 36px; letter-spacing: 8px; color: #E5591C; margin-bottom: 16px; }
+  .success-stars .empty { opacity: 0.2; }
+  .star-detail { font-size: 10px; opacity: 0.5; margin-bottom: 2px; line-height: 1.6; }
+  .fact-card {
+    max-width: 380px; width: 85%; margin: 20px 0;
+    padding: 16px 18px; border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 8px; background: rgba(18,10,2,0.6);
+    font-size: 11px; line-height: 1.6; color: #DDC165; opacity: 0.8;
+    font-weight: 300;
+  }
+  .fact-card .fact-label { color: #E5591C; font-size: 9px; letter-spacing: 0.15em; margin-bottom: 6px; font-weight: 500; }
+
+  /* ── Fail ───────────────────────────────────────────────────────── */
+  #fail-screen { background: rgba(36,18,0,0.75); }
+  .fail-title {
+    font-size: clamp(28px, 7vw, 44px); font-weight: 600;
+    color: #E5591C; letter-spacing: 0.12em; margin-bottom: 20px;
+  }
+
+  /* ── Sandbox Controls ──────────────────────────────────────────── */
+  #sandbox-controls {
+    position: fixed; top: 12px; right: 12px; width: 220px; padding: 14px;
+    background: rgba(18,10,2,0.92); border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 10px; font-size: 11px; z-index: 15;
+    max-height: calc(100vh - 24px); overflow-y: auto;
+    display: none;
+  }
+  #sandbox-controls.active { display: block; }
+  #sandbox-controls h3 { font-size: 12px; letter-spacing: 0.12em; color: #FFE9A3; margin-bottom: 8px; }
+  .sb-row { margin-bottom: 5px; }
+  .sb-label { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 1px; }
+  .sb-label span:last-child { color: #FFE9A3; }
+  input[type="range"] {
+    width: 100%; -webkit-appearance: none; height: 3px; border-radius: 2px;
+    background: rgba(221,193,101,0.2); outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+    background: #DDC165; cursor: pointer; border: 2px solid #241200;
+  }
+  .sb-toggle-btn {
+    position: fixed; top: 12px; right: 12px; width: 36px; height: 36px;
+    border-radius: 50%; border: 1px solid rgba(221,193,101,0.3);
+    background: rgba(18,10,2,0.8); color: #DDC165; font-size: 14px;
+    cursor: pointer; z-index: 16; display: none; align-items: center; justify-content: center;
+    font-family: inherit; -webkit-tap-highlight-color: transparent;
+  }
+  .sb-toggle-btn.active { display: flex; }
+
+  /* ── Help Overlay ──────────────────────────────────────────────── */
+  #help-overlay {
+    position: fixed; inset: 0; background: rgba(36,18,0,0.9);
+    z-index: 50; display: none; align-items: center; justify-content: center;
+  }
+  #help-overlay.active { display: flex; }
+  .help-content {
+    max-width: 400px; width: 85%; padding: 28px;
+    background: rgba(18,10,2,0.95); border: 1px solid rgba(221,193,101,0.2);
+    border-radius: 10px; font-size: 12px; line-height: 1.7;
+  }
+  .help-content h3 { color: #FFE9A3; letter-spacing: 0.12em; margin-bottom: 12px; font-size: 14px; }
+  .help-content p { margin-bottom: 10px; opacity: 0.8; }
+  .help-content .hl { color: #E5591C; }
+
+  /* ── Pause Overlay ─────────────────────────────────────────────── */
+  #pause-overlay {
+    position: fixed; inset: 0; background: rgba(36,18,0,0.7);
+    z-index: 20; display: none; align-items: center; justify-content: center;
+    flex-direction: column;
+  }
+  #pause-overlay.active { display: flex; }
+  .pause-title { font-size: 28px; color: #FFE9A3; letter-spacing: 0.15em; margin-bottom: 20px; }
+
+  @media (max-width: 640px) {
+    #sandbox-controls { width: 200px; font-size: 10px; }
+    input[type="range"]::-webkit-slider-thumb { width: 18px; height: 18px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="overlay"></canvas>
+
+<!-- MENU -->
+<div id="menu-screen" class="screen active">
+  <div class="menu-title">PHYSARUM</div>
+  <div class="menu-sub">Network Builder</div>
+  <button class="btn primary" onclick="showLevelSelect('tutorial')">Tutorial</button>
+  <button class="btn" onclick="showLevelSelect('puzzle')">Puzzles</button>
+  <button class="btn" onclick="startSandbox()">Sandbox</button>
+  <div class="menu-tagline">Guide a slime mold to build living networks</div>
+</div>
+
+<!-- LEVEL SELECT -->
+<div id="level-screen" class="screen">
+  <div class="level-header" id="level-header">TUTORIAL</div>
+  <div class="level-grid" id="level-grid"></div>
+  <div class="back-row">
+    <button class="btn" onclick="showScreen('menu-screen')">Back</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-el" id="hud-food">&#9679; 0 food</div>
+  <div class="hud-el" id="hud-nodes">0 / 0 connected</div>
+  <div class="hud-el" id="hud-level-name"></div>
+  <div class="hud-el hidden" id="hud-timer">60</div>
+  <div id="hud-bottom">
+    <button class="hud-btn" id="btn-undo" title="Undo">&#8617;</button>
+    <button class="hud-btn" id="btn-pause" title="Pause">&#10074;&#10074;</button>
+    <button class="hud-btn" id="btn-help" title="Help">?</button>
+  </div>
+</div>
+
+<!-- SUCCESS -->
+<div id="success-screen" class="screen">
+  <div class="success-title">Connected!</div>
+  <div class="success-stars" id="success-stars"></div>
+  <div id="star-details"></div>
+  <div class="fact-card" id="fact-card">
+    <div class="fact-label">DID YOU KNOW?</div>
+    <div id="fact-text"></div>
+  </div>
+  <div>
+    <button class="btn primary" id="btn-next-level">Next Level</button>
+    <button class="btn" onclick="showLevelSelect(currentCategory)">Level Select</button>
+  </div>
+</div>
+
+<!-- FAIL -->
+<div id="fail-screen" class="screen">
+  <div class="fail-title">Time's Up!</div>
+  <div>
+    <button class="btn primary" id="btn-retry">Retry</button>
+    <button class="btn" onclick="showLevelSelect(currentCategory)">Back</button>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause-overlay">
+  <div class="pause-title">PAUSED</div>
+  <button class="btn primary" id="btn-resume">Resume</button>
+  <button class="btn" onclick="quitToMenu()">Quit to Menu</button>
+</div>
+
+<!-- HELP -->
+<div id="help-overlay">
+  <div class="help-content">
+    <h3>HOW TO PLAY</h3>
+    <p><span class="hl">Tap</span> to place food sources. Physarum agents grow toward food, building transport networks of slime mold.</p>
+    <p>Your goal: connect all <span class="hl">glowing target nodes</span> by growing slime networks between them.</p>
+    <p><span class="hl">Amber</span> nodes are unconnected. <span class="hl">Green</span> nodes are connected.</p>
+    <p>Use food wisely — you have a limited supply!</p>
+    <h3 style="margin-top:16px">WHAT IS PHYSARUM?</h3>
+    <p><span class="hl">Physarum polycephalum</span> is a real organism — a slime mold that builds efficient transport networks without any central brain. Each agent senses pheromone trails, turns toward stronger trails, and deposits its own pheromone as it moves.</p>
+    <p>The result: emergent networks that solve optimization problems. Real physarum has recreated the Tokyo rail network.</p>
+    <button class="btn" onclick="closeHelp()" style="margin-top:12px">Got it</button>
+  </div>
+</div>
+
+<!-- SANDBOX CONTROLS -->
+<button class="sb-toggle-btn" id="sb-toggle" onclick="toggleSandboxPanel()">&#9881;</button>
+<div id="sandbox-controls">
+  <h3>SANDBOX</h3>
+  <div class="sb-row">
+    <div class="sb-label"><span>Sensor Angle</span><span id="sv-sa">22.5°</span></div>
+    <input type="range" id="sr-sa" min="5" max="90" step="0.5" value="22.5">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Sensor Dist</span><span id="sv-sd">9</span></div>
+    <input type="range" id="sr-sd" min="1" max="64" step="0.5" value="9">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Rotation</span><span id="sv-rs">45°</span></div>
+    <input type="range" id="sr-rs" min="1" max="180" step="1" value="45">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Move Speed</span><span id="sv-ms">1.0</span></div>
+    <input type="range" id="sr-ms" min="0.1" max="5" step="0.1" value="1">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Deposit</span><span id="sv-dep">5.0</span></div>
+    <input type="range" id="sr-dep" min="0.1" max="20" step="0.1" value="5">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Decay</span><span id="sv-dec">0.900</span></div>
+    <input type="range" id="sr-dec" min="0.80" max="0.999" step="0.001" value="0.90">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Diffusion</span><span id="sv-dif">1.00</span></div>
+    <input type="range" id="sr-dif" min="0" max="1" step="0.01" value="1">
+  </div>
+  <div style="margin-top:10px">
+    <button class="btn" style="padding:8px 16px;font-size:10px;min-width:0" onclick="clearSandbox()">Clear</button>
+    <button class="btn" style="padding:8px 16px;font-size:10px;min-width:0" onclick="quitToMenu()">Menu</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PHYSARUM 2D — GPU-Accelerated Network Builder Game
+// ══════════════════════════════════════════════════════════════════════════════
+
+// ── Canvas & GL ──────────────────────────────────────────────────────────────
+var canvas = document.getElementById('c');
+var overlay = document.getElementById('overlay');
+var ctx = overlay.getContext('2d');
+var gl = canvas.getContext('webgl2', {
+  antialias: false, alpha: false, preserveDrawingBuffer: false,
+  powerPreference: 'high-performance'
+});
+if (!gl) { document.body.innerHTML = '<p style="color:#DDC165;padding:40px">WebGL2 required</p>'; throw 0; }
+
+var ext1 = gl.getExtension('EXT_color_buffer_float');
+var ext2 = gl.getExtension('OES_texture_float_linear');
+var ext3 = gl.getExtension('EXT_float_blend');
+if (!ext1) { document.body.innerHTML = '<p style="color:#DDC165;padding:40px">Float textures not supported</p>'; throw 0; }
+
+// ── GLSL Shaders (from physarum.js) ──────────────────────────────────────────
+
+var FULLSCREEN_VERT = `#version 300 es
+layout(location=0) in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0, 1);
+}`;
+
+var AGENT_UPDATE_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D u_agents;
+uniform sampler2D u_trail;
+uniform vec2 u_trailSize;
+uniform vec2 u_agentTexSize;
+uniform float u_sensorAngle;
+uniform float u_sensorDist;
+uniform float u_rotSpeed;
+uniform float u_moveSpeed;
+uniform float u_random;
+in vec2 v_uv;
+out vec4 fragColor;
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+void main() {
+  vec4 agent = texture(u_agents, v_uv);
+  if (agent.a < -0.5) { fragColor = agent; return; }
+  vec2 pos = agent.rg;
+  float heading = agent.b * 6.2831853;
+  float agentType = agent.a;
+  float sensorDistNorm = u_sensorDist / u_trailSize.x;
+  vec2 dirC = vec2(cos(heading), sin(heading));
+  vec2 dirL = vec2(cos(heading + u_sensorAngle), sin(heading + u_sensorAngle));
+  vec2 dirR = vec2(cos(heading - u_sensorAngle), sin(heading - u_sensorAngle));
+  vec2 sC = pos + dirC * sensorDistNorm;
+  vec2 sL = pos + dirL * sensorDistNorm;
+  vec2 sR = pos + dirR * sensorDistNorm;
+  float valC = texture(u_trail, fract(sC)).r;
+  float valL = texture(u_trail, fract(sL)).r;
+  float valR = texture(u_trail, fract(sR)).r;
+  float rng = hash(v_uv * 1000.0 + u_random);
+  if (valC > valL && valC > valR) {
+  } else if (valC < valL && valC < valR) {
+    heading += (rng > 0.5 ? 1.0 : -1.0) * u_rotSpeed;
+  } else if (valL > valR) {
+    heading += u_rotSpeed;
+  } else if (valR > valL) {
+    heading -= u_rotSpeed;
+  }
+  float moveNorm = u_moveSpeed / u_trailSize.x;
+  vec2 newDir = vec2(cos(heading), sin(heading));
+  pos += newDir * moveNorm;
+  pos = fract(pos);
+  float h01 = fract(heading / 6.2831853);
+  fragColor = vec4(pos, h01, agentType);
+}`;
+
+var DEPOSIT_VERT = `#version 300 es
+precision highp float;
+uniform sampler2D u_agents;
+uniform vec2 u_agentTexSize;
+uniform float u_depositAmt;
+out float v_deposit;
+void main() {
+  int idx = gl_VertexID;
+  int texW = int(u_agentTexSize.x);
+  ivec2 coord = ivec2(idx % texW, idx / texW);
+  vec4 agent = texelFetch(u_agents, coord, 0);
+  vec2 pos = agent.rg;
+  v_deposit = u_depositAmt;
+  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+}`;
+
+var DEPOSIT_FRAG = `#version 300 es
+precision highp float;
+in float v_deposit;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(v_deposit * 0.01, 0, 0, 1);
+}`;
+
+var DIFFUSE_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D u_trail;
+uniform vec2 u_texelSize;
+uniform float u_decayRate;
+uniform float u_diffuseWeight;
+in vec2 v_uv;
+out vec4 fragColor;
+void main() {
+  float sum = 0.0;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      sum += texture(u_trail, v_uv + vec2(float(dx), float(dy)) * u_texelSize).r;
+    }
+  }
+  float blurred = sum / 9.0;
+  float original = texture(u_trail, v_uv).r;
+  float val = mix(original, blurred, u_diffuseWeight);
+  val *= u_decayRate;
+  fragColor = vec4(val, 0, 0, 1);
+}`;
+
+var DISPLAY_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D u_trail;
+in vec2 v_uv;
+out vec4 fragColor;
+vec3 colorRamp(float t) {
+  vec3 dark   = vec3(0.141, 0.071, 0.0);
+  vec3 amber  = vec3(0.867, 0.757, 0.396);
+  vec3 gold   = vec3(1.0, 0.914, 0.639);
+  vec3 white  = vec3(1.0, 0.98, 0.95);
+  if (t < 0.33) return mix(dark, amber, t / 0.33);
+  else if (t < 0.66) return mix(amber, gold, (t - 0.33) / 0.33);
+  else return mix(gold, white, (t - 0.66) / 0.34);
+}
+void main() {
+  float val = texture(u_trail, v_uv).r;
+  float t = 1.0 - exp(-val * 3.0);
+  vec3 col = colorRamp(t);
+  vec2 texel = 1.0 / vec2(textureSize(u_trail, 0));
+  float bloom = 0.0;
+  bloom += texture(u_trail, v_uv + vec2(-2, 0) * texel).r;
+  bloom += texture(u_trail, v_uv + vec2( 2, 0) * texel).r;
+  bloom += texture(u_trail, v_uv + vec2(0, -2) * texel).r;
+  bloom += texture(u_trail, v_uv + vec2(0,  2) * texel).r;
+  bloom *= 0.25;
+  float bloomT = 1.0 - exp(-bloom * 2.0);
+  vec3 bloomCol = colorRamp(bloomT) * 0.15;
+  col += bloomCol;
+  vec3 bg = vec3(0.141, 0.071, 0.0) * 0.3;
+  col = mix(bg, col, smoothstep(0.0, 0.02, t));
+  fragColor = vec4(col, 1.0);
+}`;
+
+var FOOD_FRAG = `#version 300 es
+precision highp float;
+uniform vec2 u_center;
+uniform float u_radius;
+uniform float u_amount;
+uniform vec2 u_texelSize;
+in vec2 v_uv;
+out vec4 fragColor;
+void main() {
+  float d = distance(v_uv, u_center) / u_radius;
+  float deposit = u_amount * exp(-d * d * 4.0);
+  fragColor = vec4(deposit * 0.01, 0, 0, 1);
+}`;
+
+// ── Simulation Engine ────────────────────────────────────────────────────────
+
+var TRAIL_SIZE = 1024;
+var AGENT_COUNTS = [32768, 65536, 131072, 262144];
+var AGENT_COUNT_IDX = 3; // 262144 = ~260K default for game
+var stepsPerFrame = 3;
+
+var simParams = {
+  sensorAngle: 22.5, sensorDist: 9, rotSpeed: 45,
+  moveSpeed: 1.0, deposit: 5, decay: 0.90, diffusion: 1.0
+};
+
+// Shader compilation
+function compileShader(src, type) {
+  var s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error('Shader error:', gl.getShaderInfoLog(s));
+    return null;
+  }
+  return s;
+}
+
+function createProgram(vsSrc, fsSrc) {
+  var vs = compileShader(vsSrc, gl.VERTEX_SHADER);
+  var fs = compileShader(fsSrc, gl.FRAGMENT_SHADER);
+  var prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.error('Link error:', gl.getProgramInfoLog(prog));
+    return null;
+  }
+  prog.uniforms = {};
+  var numUniforms = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+  for (var i = 0; i < numUniforms; i++) {
+    var info = gl.getActiveUniform(prog, i);
+    prog.uniforms[info.name] = gl.getUniformLocation(prog, info.name);
+  }
+  return prog;
+}
+
+// Programs
+var agentUpdateProg = createProgram(FULLSCREEN_VERT, AGENT_UPDATE_FRAG);
+var depositProg = createProgram(DEPOSIT_VERT, DEPOSIT_FRAG);
+var diffuseProg = createProgram(FULLSCREEN_VERT, DIFFUSE_FRAG);
+var displayProg = createProgram(FULLSCREEN_VERT, DISPLAY_FRAG);
+var foodProg = createProgram(FULLSCREEN_VERT, FOOD_FRAG);
+
+// Geometry
+var quadVAO = gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+var quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+var pointVAO = gl.createVertexArray();
+
+// Agent state
+var agentTexW = 0, agentTexH = 0, activeAgents = 0;
+var agentTex = [null, null];
+var agentFBO = [null, null];
+var agentIdx = 0;
+
+// Trail state
+var trailTex = [null, null];
+var trailFBO = [null, null];
+var trailIdx = 0;
+
+// Readback for connection detection
+var readFBO = null;
+
+function createAgentTexture(data) {
+  var count = AGENT_COUNTS[AGENT_COUNT_IDX];
+  var texW = Math.ceil(Math.sqrt(count));
+  agentTexW = texW;
+  agentTexH = texW;
+  activeAgents = count;
+  var tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, texW, texW, 0, gl.RGBA, gl.FLOAT, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+
+function generateAgentData(cx, cy, radius, count) {
+  // Generate agents in a circle
+  cx = cx || 0.5; cy = cy || 0.5; radius = radius || 0.35;
+  count = count || AGENT_COUNTS[AGENT_COUNT_IDX];
+  var texW = Math.ceil(Math.sqrt(count));
+  var totalTexels = texW * texW;
+  var data = new Float32Array(totalTexels * 4);
+  for (var i = 0; i < count; i++) {
+    var base = i * 4;
+    var angle = Math.random() * Math.PI * 2;
+    var r = Math.random() * radius + 0.02;
+    data[base + 0] = cx + Math.cos(angle) * r;
+    data[base + 1] = cy + Math.sin(angle) * r;
+    data[base + 2] = Math.random();
+    data[base + 3] = 0.0;
+  }
+  for (var i = count; i < totalTexels; i++) {
+    var base = i * 4;
+    data[base + 0] = -1;
+    data[base + 1] = -1;
+    data[base + 2] = 0;
+    data[base + 3] = -1;
+  }
+  return data;
+}
+
+function initAgents(cx, cy, radius) {
+  var data = generateAgentData(cx, cy, radius);
+  agentTex[0] = createAgentTexture(data);
+  agentTex[1] = createAgentTexture(null);
+  agentFBO = agentTex.map(function(tex) {
+    var fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return fbo;
+  });
+  agentIdx = 0;
+}
+
+function createTrailTexture() {
+  var tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, TRAIL_SIZE, TRAIL_SIZE, 0, gl.RED, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  return tex;
+}
+
+function initTrail() {
+  trailTex = [createTrailTexture(), createTrailTexture()];
+  trailFBO = trailTex.map(function(tex) {
+    var fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return fbo;
+  });
+  trailIdx = 0;
+
+  // Readback FBO (RGBA format for readPixels)
+  readFBO = gl.createFramebuffer();
+}
+
+function clearTrail() {
+  for (var i = 0; i < 2; i++) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[i]);
+    gl.viewport(0, 0, TRAIL_SIZE, TRAIL_SIZE);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+}
+
+function destroyAgents() {
+  agentTex.forEach(function(t) { if (t) gl.deleteTexture(t); });
+  agentFBO.forEach(function(f) { if (f) gl.deleteFramebuffer(f); });
+  agentTex = [null, null];
+  agentFBO = [null, null];
+}
+
+function destroyTrail() {
+  trailTex.forEach(function(t) { if (t) gl.deleteTexture(t); });
+  trailFBO.forEach(function(f) { if (f) gl.deleteFramebuffer(f); });
+  trailTex = [null, null];
+  trailFBO = [null, null];
+}
+
+function drawQuad() {
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function passAgentUpdate() {
+  var prog = agentUpdateProg;
+  var src = agentIdx;
+  var dst = 1 - src;
+  var p = simParams;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, agentFBO[dst]);
+  gl.viewport(0, 0, agentTexW, agentTexH);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, agentTex[src]);
+  gl.uniform1i(prog.uniforms.u_agents, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, trailTex[trailIdx]);
+  gl.uniform1i(prog.uniforms.u_trail, 1);
+  gl.uniform2f(prog.uniforms.u_trailSize, TRAIL_SIZE, TRAIL_SIZE);
+  gl.uniform2f(prog.uniforms.u_agentTexSize, agentTexW, agentTexH);
+  gl.uniform1f(prog.uniforms.u_sensorAngle, p.sensorAngle * Math.PI / 180);
+  gl.uniform1f(prog.uniforms.u_sensorDist, p.sensorDist);
+  gl.uniform1f(prog.uniforms.u_rotSpeed, p.rotSpeed * Math.PI / 180);
+  gl.uniform1f(prog.uniforms.u_moveSpeed, p.moveSpeed);
+  gl.uniform1f(prog.uniforms.u_random, Math.random() * 1000);
+  drawQuad();
+  agentIdx = dst;
+}
+
+function passDeposit() {
+  var prog = depositProg;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[trailIdx]);
+  gl.viewport(0, 0, TRAIL_SIZE, TRAIL_SIZE);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, agentTex[agentIdx]);
+  gl.uniform1i(prog.uniforms.u_agents, 0);
+  gl.uniform2f(prog.uniforms.u_agentTexSize, agentTexW, agentTexH);
+  gl.uniform1f(prog.uniforms.u_depositAmt, simParams.deposit);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.bindVertexArray(pointVAO);
+  gl.drawArrays(gl.POINTS, 0, activeAgents);
+  gl.disable(gl.BLEND);
+}
+
+function passDiffuse() {
+  var prog = diffuseProg;
+  var src = trailIdx;
+  var dst = 1 - src;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[dst]);
+  gl.viewport(0, 0, TRAIL_SIZE, TRAIL_SIZE);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, trailTex[src]);
+  gl.uniform1i(prog.uniforms.u_trail, 0);
+  gl.uniform2f(prog.uniforms.u_texelSize, 1 / TRAIL_SIZE, 1 / TRAIL_SIZE);
+  gl.uniform1f(prog.uniforms.u_decayRate, simParams.decay);
+  gl.uniform1f(prog.uniforms.u_diffuseWeight, simParams.diffusion);
+  drawQuad();
+  trailIdx = dst;
+}
+
+function passDisplay() {
+  var prog = displayProg;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, trailTex[trailIdx]);
+  gl.uniform1i(prog.uniforms.u_trail, 0);
+  drawQuad();
+}
+
+function addFood(normX, normY) {
+  var prog = foodProg;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[trailIdx]);
+  gl.viewport(0, 0, TRAIL_SIZE, TRAIL_SIZE);
+  gl.useProgram(prog);
+  gl.uniform2f(prog.uniforms.u_center, normX, normY);
+  gl.uniform1f(prog.uniforms.u_radius, 0.05);
+  gl.uniform1f(prog.uniforms.u_amount, 80);
+  gl.uniform2f(prog.uniforms.u_texelSize, 1 / TRAIL_SIZE, 1 / TRAIL_SIZE);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  drawQuad();
+  gl.disable(gl.BLEND);
+}
+
+function spawnAgentsAt(normX, normY, count) {
+  count = count || 2000;
+  var data = new Float32Array(count * 4);
+  for (var i = 0; i < count; i++) {
+    var angle = Math.random() * Math.PI * 2;
+    var r = Math.random() * 0.03;
+    data[i * 4 + 0] = normX + Math.cos(angle) * r;
+    data[i * 4 + 1] = normY + Math.sin(angle) * r;
+    data[i * 4 + 2] = Math.random();
+    data[i * 4 + 3] = 0;
+  }
+  var blockW = Math.ceil(Math.sqrt(count));
+  var maxStart = agentTexW - blockW;
+  var startX = Math.floor(Math.random() * Math.max(1, maxStart));
+  var startY = Math.floor(Math.random() * Math.max(1, maxStart));
+  gl.bindTexture(gl.TEXTURE_2D, agentTex[agentIdx]);
+  for (var row = 0; row < blockW; row++) {
+    var rowStart = row * blockW;
+    var rowEnd = Math.min(rowStart + blockW, count);
+    var rowLen = rowEnd - rowStart;
+    if (rowLen <= 0) break;
+    gl.texSubImage2D(
+      gl.TEXTURE_2D, 0,
+      startX, startY + row,
+      rowLen, 1,
+      gl.RGBA, gl.FLOAT,
+      data.subarray(rowStart * 4, (rowStart + rowLen) * 4)
+    );
+  }
+}
+
+// Read trail value at a normalized position
+function sampleTrail(normX, normY) {
+  var px = Math.floor(normX * TRAIL_SIZE);
+  var py = Math.floor(normY * TRAIL_SIZE);
+  px = Math.max(0, Math.min(TRAIL_SIZE - 1, px));
+  py = Math.max(0, Math.min(TRAIL_SIZE - 1, py));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[trailIdx]);
+  var pixel = new Float32Array(4);
+  gl.readPixels(px, py, 1, 1, gl.RGBA, gl.FLOAT, pixel);
+  return pixel[0];
+}
+
+// Batch sample along line between two points
+function sampleTrailLine(x1, y1, x2, y2, samples) {
+  samples = samples || 10;
+  var sum = 0;
+  for (var i = 0; i <= samples; i++) {
+    var t = i / samples;
+    var sx = x1 + (x2 - x1) * t;
+    var sy = y1 + (y2 - y1) * t;
+    sum += sampleTrail(sx, sy);
+  }
+  return sum / (samples + 1);
+}
+
+// Resize
+function resizeCanvas() {
+  var dpr = Math.min(window.devicePixelRatio, 2);
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
+  overlay.width = Math.floor(window.innerWidth * dpr);
+  overlay.height = Math.floor(window.innerHeight * dpr);
+  overlay.style.width = window.innerWidth + 'px';
+  overlay.style.height = window.innerHeight + 'px';
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Init sim
+initTrail();
+initAgents(0.5, 0.5, 0.35);
+
+// ── Game State ───────────────────────────────────────────────────────────────
+
+var gameState = 'MENU';
+var currentLevel = null;
+var currentLevelIdx = -1;
+var currentCategory = 'tutorial';
+var foodSources = [];     // [{x, y}]
+var targetNodes = [];     // [{x, y, connected}]
+var connections = [];     // [{a, b, connected}]
+var foodRemaining = 0;
+var timerRemaining = -1;
+var timerStart = 0;
+var paused = false;
+var levelStartTime = 0;
+var foodPlacedCount = 0;
+var connectionGraceFrames = 0;
+var obstacleZones = [];   // [{x, y, radius, decayMult}] — for future obstacle levels
+
+// ── Level Definitions ────────────────────────────────────────────────────────
+
+var LEVELS = [
+  // TUTORIAL 1-5
+  {
+    name: "First Contact", category: "tutorial", idx: 0,
+    nodes: [{x:0.35,y:0.5},{x:0.65,y:0.5}],
+    food: 5, timeLimit: -1,
+    fact: "Physarum polycephalum is a single-celled organism with millions of nuclei — one of the largest cells on Earth.",
+    sim: { sensorAngle:25, sensorDist:9, rotSpeed:45, moveSpeed:1.0, deposit:5, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.15,
+    starFood: 3, starTime: 45
+  },
+  {
+    name: "The Bridge", category: "tutorial", idx: 1,
+    nodes: [{x:0.2,y:0.5},{x:0.8,y:0.5}],
+    food: 3, timeLimit: -1,
+    fact: "In 2010, researchers placed food on a map of Tokyo. The physarum recreated the city's rail network.",
+    sim: { sensorAngle:22, sensorDist:12, rotSpeed:40, moveSpeed:1.2, deposit:6, decay:0.92, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 2, starTime: 50
+  },
+  {
+    name: "Three's Company", category: "tutorial", idx: 2,
+    nodes: [{x:0.5,y:0.3},{x:0.3,y:0.7},{x:0.7,y:0.7}],
+    food: 5, timeLimit: -1,
+    fact: "Physarum naturally builds minimum spanning trees — the most efficient network connecting all points.",
+    sim: { sensorAngle:24, sensorDist:10, rotSpeed:42, moveSpeed:1.0, deposit:5, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 3, starTime: 55
+  },
+  {
+    name: "The Maze", category: "tutorial", idx: 3,
+    nodes: [{x:0.2,y:0.5},{x:0.8,y:0.5}],
+    food: 4, timeLimit: -1,
+    obstacles: [{x:0.5, y:0.5, radius:0.12, decayMult:0.6}],
+    fact: "Real physarum can solve mazes. It explores all paths, then withdraws from dead ends.",
+    sim: { sensorAngle:22, sensorDist:12, rotSpeed:40, moveSpeed:1.1, deposit:6, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.1,
+    starFood: 3, starTime: 60
+  },
+  {
+    name: "Under Pressure", category: "tutorial", idx: 4,
+    nodes: [{x:0.3,y:0.3},{x:0.7,y:0.3},{x:0.3,y:0.7},{x:0.7,y:0.7}],
+    food: 6, timeLimit: 60,
+    fact: "Physarum has no brain, yet it can learn. It adapts its growth patterns based on past experience.",
+    sim: { sensorAngle:25, sensorDist:10, rotSpeed:45, moveSpeed:1.1, deposit:6, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 4, starTime: 40
+  },
+  // PUZZLE 1-5
+  {
+    name: "The Cross", category: "puzzle", idx: 5,
+    nodes: [{x:0.3,y:0.3},{x:0.7,y:0.3},{x:0.3,y:0.7},{x:0.7,y:0.7}],
+    food: 4, timeLimit: -1,
+    fact: "Physarum uses oscillating chemical signals to coordinate flow across its entire body — no central brain required.",
+    sim: { sensorAngle:24, sensorDist:10, rotSpeed:42, moveSpeed:1.0, deposit:5, decay:0.905, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 3, starTime: 50
+  },
+  {
+    name: "Long Distance", category: "puzzle", idx: 6,
+    nodes: [{x:0.15,y:0.15},{x:0.85,y:0.85}],
+    food: 3, timeLimit: -1,
+    fact: "A single physarum organism in a lab grew to cover 5.5 square meters — larger than a king-size bed.",
+    sim: { sensorAngle:20, sensorDist:14, rotSpeed:35, moveSpeed:1.3, deposit:7, decay:0.925, diffusion:1.0 },
+    connectionThreshold: 0.08,
+    starFood: 2, starTime: 55
+  },
+  {
+    name: "Pentagon", category: "puzzle", idx: 7,
+    nodes: (function() {
+      var n = [];
+      for (var i = 0; i < 5; i++) {
+        var a = i * Math.PI * 2 / 5 - Math.PI/2;
+        n.push({x: 0.5 + 0.28 * Math.cos(a), y: 0.5 + 0.28 * Math.sin(a)});
+      }
+      return n;
+    })(),
+    food: 6, timeLimit: -1,
+    fact: "Physarum is neither plant, animal, nor fungus. It belongs to its own kingdom: the protists.",
+    sim: { sensorAngle:25, sensorDist:9, rotSpeed:45, moveSpeed:1.0, deposit:5, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 4, starTime: 60
+  },
+  {
+    name: "The Grid", category: "puzzle", idx: 8,
+    nodes: [
+      {x:0.3,y:0.3},{x:0.5,y:0.3},{x:0.7,y:0.3},
+      {x:0.3,y:0.65},{x:0.5,y:0.65},{x:0.7,y:0.65}
+    ],
+    food: 7, timeLimit: -1,
+    fact: "In Japan, physarum is studied for its ability to find shortest paths — it moves at about 4cm per hour.",
+    sim: { sensorAngle:25, sensorDist:10, rotSpeed:45, moveSpeed:1.0, deposit:6, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 5, starTime: 50
+  },
+  {
+    name: "Starfish", category: "puzzle", idx: 9,
+    nodes: (function() {
+      var n = [{x:0.5,y:0.5}];
+      for (var i = 0; i < 5; i++) {
+        var a = i * Math.PI * 2 / 5;
+        n.push({x: 0.5 + 0.32 * Math.cos(a), y: 0.5 + 0.32 * Math.sin(a)});
+      }
+      return n;
+    })(),
+    food: 7, timeLimit: -1,
+    fact: "Over 700 species of slime mold have been identified. They thrive in forests, feeding on bacteria and decaying matter.",
+    sim: { sensorAngle:24, sensorDist:10, rotSpeed:42, moveSpeed:1.0, deposit:5, decay:0.91, diffusion:1.0 },
+    connectionThreshold: 0.12,
+    starFood: 5, starTime: 55
+  }
+];
+
+// ── Progress (localStorage) ──────────────────────────────────────────────────
+
+var progress = JSON.parse(localStorage.getItem('physarum-progress-2d') || 'null') || {
+  unlocked: [0],
+  stars: {}
+};
+
+function saveProgress() { localStorage.setItem('physarum-progress-2d', JSON.stringify(progress)); }
+
+function isUnlocked(idx) {
+  if (idx <= 0) return true;
+  if (idx < 5) return progress.unlocked.includes(idx);
+  if (idx >= 5) {
+    return [0,1,2,3,4].every(function(i) { return progress.stars[i] >= 1; });
+  }
+  return false;
+}
+
+function unlockNext(idx) {
+  var next = idx + 1;
+  if (next < LEVELS.length && !progress.unlocked.includes(next)) {
+    progress.unlocked.push(next);
+  }
+  saveProgress();
+}
+
+// ── Screen Management ────────────────────────────────────────────────────────
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(function(s) {
+    if (s.classList.contains('active')) {
+      s.classList.add('exiting');
+      s.classList.remove('active');
+      setTimeout(function() { s.classList.remove('exiting'); }, 500);
+    }
+  });
+  var hud = document.getElementById('hud');
+  hud.classList.remove('active');
+  document.getElementById('sandbox-controls').classList.remove('active');
+  document.getElementById('sb-toggle').classList.remove('active');
+
+  if (id) {
+    setTimeout(function() {
+      document.getElementById(id).classList.add('active');
+    }, 100);
+  }
+
+  if (id === 'menu-screen') {
+    gameState = 'MENU';
+    canvas.style.cursor = 'default';
+  }
+}
+
+function showLevelSelect(category) {
+  currentCategory = category;
+  gameState = 'LEVEL_SELECT';
+  canvas.style.cursor = 'default';
+  var header = document.getElementById('level-header');
+  header.textContent = category === 'tutorial' ? 'TUTORIAL' : 'PUZZLES';
+  var grid = document.getElementById('level-grid');
+  grid.innerHTML = '';
+  var levels = LEVELS.filter(function(l) { return l.category === category; });
+  levels.forEach(function(lv) {
+    var card = document.createElement('div');
+    card.className = 'level-card' + (isUnlocked(lv.idx) ? '' : ' locked');
+    var stars = progress.stars[lv.idx] || 0;
+    var starStr = '';
+    for (var i = 0; i < 3; i++) starStr += i < stars ? '<span>&#9733;</span>' : '<span class="empty">&#9733;</span>';
+    card.innerHTML =
+      '<div class="lname">' + lv.name + '</div>' +
+      '<div class="lstars">' + starStr + '</div>' +
+      (isUnlocked(lv.idx) ? '' : '<div class="lock-icon">&#128274;</div>');
+    if (isUnlocked(lv.idx)) {
+      (function(idx) {
+        card.addEventListener('click', function() { startLevel(idx); });
+      })(lv.idx);
+    }
+    grid.appendChild(card);
+  });
+  showScreen('level-screen');
+}
+
+// ── Start Level ──────────────────────────────────────────────────────────────
+
+function startLevel(idx) {
+  currentLevelIdx = idx;
+  currentLevel = LEVELS[idx];
+  showScreen(null);
+
+  // Apply sim params
+  Object.assign(simParams, currentLevel.sim);
+
+  // Reset simulation
+  destroyAgents();
+  destroyTrail();
+  initTrail();
+  initAgents(0.5, 0.5, 0.3);
+
+  foodSources = [];
+  foodPlacedCount = 0;
+  obstacleZones = currentLevel.obstacles ? currentLevel.obstacles.slice() : [];
+
+  // Setup target nodes
+  targetNodes = currentLevel.nodes.map(function(n) { return {x: n.x, y: n.y, connected: false}; });
+
+  // Build connections (all pairs)
+  connections = [];
+  for (var i = 0; i < targetNodes.length; i++) {
+    for (var j = i + 1; j < targetNodes.length; j++) {
+      connections.push({a: i, b: j, connected: false});
+    }
+  }
+
+  // Spawn agents near each node
+  targetNodes.forEach(function(n) {
+    spawnAgentsAt(n.x, n.y, 500);
+    addFood(n.x, n.y); // small seed deposit at nodes
+  });
+
+  foodRemaining = currentLevel.food;
+  timerRemaining = currentLevel.timeLimit;
+  timerStart = performance.now();
+  levelStartTime = performance.now();
+  connectionGraceFrames = 120; // ~2s grace period
+  paused = false;
+  gameState = 'PLAYING';
+  canvas.style.cursor = 'crosshair';
+
+  updateHUD();
+  document.getElementById('hud').classList.add('active');
+  document.getElementById('hud-timer').classList.toggle('hidden', timerRemaining < 0);
+  document.getElementById('hud-level-name').textContent = currentLevel.name;
+}
+
+function startSandbox() {
+  currentLevelIdx = -1;
+  currentLevel = null;
+  showScreen(null);
+
+  Object.assign(simParams, {
+    sensorAngle: 22.5, sensorDist: 9, rotSpeed: 45,
+    moveSpeed: 1.0, deposit: 5, decay: 0.90, diffusion: 1.0
+  });
+
+  destroyAgents();
+  destroyTrail();
+  initTrail();
+  initAgents(0.5, 0.5, 0.35);
+
+  foodSources = [];
+  targetNodes = [];
+  connections = [];
+  obstacleZones = [];
+  foodRemaining = 999;
+  timerRemaining = -1;
+  paused = false;
+  gameState = 'SANDBOX';
+  canvas.style.cursor = 'crosshair';
+
+  document.getElementById('hud').classList.remove('active');
+  document.getElementById('sb-toggle').classList.add('active');
+  syncSandboxSliders();
+}
+
+function clearSandbox() {
+  destroyAgents();
+  destroyTrail();
+  initTrail();
+  initAgents(0.5, 0.5, 0.35);
+  foodSources = [];
+}
+
+function toggleSandboxPanel() {
+  document.getElementById('sandbox-controls').classList.toggle('active');
+}
+
+function syncSandboxSliders() {
+  var p = simParams;
+  document.getElementById('sr-sa').value = p.sensorAngle;
+  document.getElementById('sv-sa').textContent = p.sensorAngle + '°';
+  document.getElementById('sr-sd').value = p.sensorDist;
+  document.getElementById('sv-sd').textContent = p.sensorDist;
+  document.getElementById('sr-rs').value = p.rotSpeed;
+  document.getElementById('sv-rs').textContent = p.rotSpeed + '°';
+  document.getElementById('sr-ms').value = p.moveSpeed;
+  document.getElementById('sv-ms').textContent = parseFloat(p.moveSpeed).toFixed(1);
+  document.getElementById('sr-dep').value = p.deposit;
+  document.getElementById('sv-dep').textContent = parseFloat(p.deposit).toFixed(1);
+  document.getElementById('sr-dec').value = p.decay;
+  document.getElementById('sv-dec').textContent = parseFloat(p.decay).toFixed(3);
+  document.getElementById('sr-dif').value = p.diffusion;
+  document.getElementById('sv-dif').textContent = parseFloat(p.diffusion).toFixed(2);
+}
+
+// Sandbox sliders
+var sbCtrls = [
+  ['sr-sa','sv-sa', function(v) { simParams.sensorAngle=+v; return v+'°'; }],
+  ['sr-sd','sv-sd', function(v) { simParams.sensorDist=+v; return v; }],
+  ['sr-rs','sv-rs', function(v) { simParams.rotSpeed=+v; return v+'°'; }],
+  ['sr-ms','sv-ms', function(v) { simParams.moveSpeed=+v; return (+v).toFixed(1); }],
+  ['sr-dep','sv-dep', function(v) { simParams.deposit=+v; return (+v).toFixed(1); }],
+  ['sr-dec','sv-dec', function(v) { simParams.decay=+v; return (+v).toFixed(3); }],
+  ['sr-dif','sv-dif', function(v) { simParams.diffusion=+v; return (+v).toFixed(2); }],
+];
+sbCtrls.forEach(function(arr) {
+  document.getElementById(arr[0]).addEventListener('input', function() {
+    document.getElementById(arr[1]).textContent = arr[2](this.value);
+  });
+});
+
+// ── HUD Updates ──────────────────────────────────────────────────────────────
+
+function updateHUD() {
+  document.getElementById('hud-food').innerHTML = '&#9679; ' + foodRemaining + ' food';
+  var connected = targetNodes.filter(function(n) { return n.connected; }).length;
+  document.getElementById('hud-nodes').textContent = connected + ' / ' + targetNodes.length + ' connected';
+}
+
+// ── Pause / Help / Undo ──────────────────────────────────────────────────────
+
+document.getElementById('btn-pause').addEventListener('click', function() {
+  if (gameState !== 'PLAYING') return;
+  paused = true;
+  document.getElementById('pause-overlay').classList.add('active');
+});
+
+document.getElementById('btn-resume').addEventListener('click', function() {
+  paused = false;
+  document.getElementById('pause-overlay').classList.remove('active');
+  if (timerRemaining > 0) timerStart = performance.now() - (currentLevel.timeLimit - timerRemaining) * 1000;
+});
+
+document.getElementById('btn-help').addEventListener('click', function() {
+  document.getElementById('help-overlay').classList.add('active');
+});
+
+function closeHelp() { document.getElementById('help-overlay').classList.remove('active'); }
+
+document.getElementById('btn-undo').addEventListener('click', function() {
+  if (foodSources.length === 0) return;
+  foodSources.pop();
+  foodRemaining++;
+  foodPlacedCount--;
+  updateHUD();
+  // Note: can't easily undo the pheromone deposit, but the decay will handle it
+});
+
+function quitToMenu() {
+  paused = false;
+  document.getElementById('pause-overlay').classList.remove('active');
+  showScreen('menu-screen');
+  resetForMenu();
+}
+
+function resetForMenu() {
+  destroyAgents();
+  destroyTrail();
+  initTrail();
+  initAgents(0.5, 0.5, 0.35);
+  foodSources = [];
+  targetNodes = [];
+  connections = [];
+  obstacleZones = [];
+  Object.assign(simParams, {
+    sensorAngle: 22.5, sensorDist: 9, rotSpeed: 45,
+    moveSpeed: 1.0, deposit: 5, decay: 0.90, diffusion: 1.0
+  });
+}
+
+// ── Success / Fail ───────────────────────────────────────────────────────────
+
+function triggerSuccess() {
+  gameState = 'SUCCESS';
+  canvas.style.cursor = 'default';
+
+  var elapsed = (performance.now() - levelStartTime) / 1000;
+  var stars = 1;
+  if (foodRemaining >= (currentLevel.food - currentLevel.starFood)) stars = 2;
+  if (stars === 2 && elapsed < currentLevel.starTime) stars = 3;
+
+  progress.stars[currentLevelIdx] = Math.max(progress.stars[currentLevelIdx] || 0, stars);
+  unlockNext(currentLevelIdx);
+
+  var starHtml = '';
+  for (var i = 0; i < 3; i++) starHtml += i < stars ? '<span>&#9733;</span>' : '<span class="empty">&#9733;</span>';
+  document.getElementById('success-stars').innerHTML = starHtml;
+
+  var det = document.getElementById('star-details');
+  det.innerHTML =
+    '<div class="star-detail">&#9733; Level complete</div>' +
+    '<div class="star-detail">' + (stars >= 2 ? '&#9733;' : '&#9734;') + ' Used ' + (currentLevel.food - foodRemaining) + '/' + currentLevel.starFood + ' food or less</div>' +
+    '<div class="star-detail">' + (stars >= 3 ? '&#9733;' : '&#9734;') + ' Completed in ' + Math.floor(elapsed) + 's (under ' + currentLevel.starTime + 's)</div>';
+
+  document.getElementById('fact-text').textContent = currentLevel.fact;
+
+  var nextIdx = currentLevelIdx + 1;
+  var btnNext = document.getElementById('btn-next-level');
+  btnNext.style.display = nextIdx < LEVELS.length ? '' : 'none';
+  btnNext.onclick = function() { startLevel(nextIdx); };
+
+  document.getElementById('hud').classList.remove('active');
+  setTimeout(function() { showScreen('success-screen'); }, 300);
+}
+
+function triggerFail() {
+  gameState = 'FAIL';
+  canvas.style.cursor = 'default';
+  document.getElementById('hud').classList.remove('active');
+  document.getElementById('btn-retry').onclick = function() { startLevel(currentLevelIdx); };
+  setTimeout(function() { showScreen('fail-screen'); }, 300);
+}
+
+// ── Food Placement ───────────────────────────────────────────────────────────
+
+function getNormPos(clientX, clientY) {
+  var rect = canvas.getBoundingClientRect();
+  return [
+    (clientX - rect.left) / rect.width,
+    1 - (clientY - rect.top) / rect.height // flip Y for WebGL
+  ];
+}
+
+function placeGameFood(clientX, clientY) {
+  if (gameState !== 'PLAYING' && gameState !== 'SANDBOX') return;
+  if (foodRemaining <= 0 && gameState === 'PLAYING') return;
+
+  var pos = getNormPos(clientX, clientY);
+  var nx = pos[0], ny = pos[1];
+
+  // Clamp to valid range
+  if (nx < 0.02 || nx > 0.98 || ny < 0.02 || ny > 0.98) return;
+
+  // Add food to the trail
+  addFood(nx, ny);
+  spawnAgentsAt(nx, ny, 2000);
+
+  foodSources.push({x: nx, y: ny});
+  if (gameState === 'PLAYING') {
+    foodRemaining--;
+    foodPlacedCount++;
+  }
+  updateHUD();
+}
+
+// ── Input ────────────────────────────────────────────────────────────────────
+
+var touchStartTime = 0;
+var touchStartPos = [0, 0];
+var touchMoved = false;
+
+canvas.addEventListener('mousedown', function(e) {
+  touchStartTime = performance.now();
+  touchStartPos = [e.clientX, e.clientY];
+  touchMoved = false;
+});
+
+canvas.addEventListener('mousemove', function(e) {
+  if (Math.abs(e.clientX - touchStartPos[0]) > 10 || Math.abs(e.clientY - touchStartPos[1]) > 10) {
+    touchMoved = true;
+  }
+});
+
+canvas.addEventListener('mouseup', function(e) {
+  var dt = performance.now() - touchStartTime;
+  if (dt < 300 && !touchMoved) {
+    placeGameFood(e.clientX, e.clientY);
+  }
+});
+
+// Touch
+canvas.addEventListener('touchstart', function(e) {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    touchStartTime = performance.now();
+    touchStartPos = [e.touches[0].clientX, e.touches[0].clientY];
+    touchMoved = false;
+  }
+}, {passive: false});
+
+canvas.addEventListener('touchmove', function(e) {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    var dx = e.touches[0].clientX - touchStartPos[0];
+    var dy = e.touches[0].clientY - touchStartPos[1];
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      touchMoved = true;
+    }
+  }
+}, {passive: false});
+
+canvas.addEventListener('touchend', function(e) {
+  e.preventDefault();
+  var dt = performance.now() - touchStartTime;
+  if (dt < 300 && !touchMoved) {
+    placeGameFood(touchStartPos[0], touchStartPos[1]);
+  }
+}, {passive: false});
+
+// ── Connection Detection ─────────────────────────────────────────────────────
+
+function checkConnections() {
+  if (!currentLevel) return;
+  var thresh = currentLevel.connectionThreshold || 0.1;
+  var samples = 12;
+
+  targetNodes.forEach(function(n) { n.connected = false; });
+
+  var parent = targetNodes.map(function(_, i) { return i; });
+  function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+  function union(a, b) { parent[find(a)] = find(b); }
+
+  for (var ci = 0; ci < connections.length; ci++) {
+    var conn = connections[ci];
+    var na = targetNodes[conn.a], nb = targetNodes[conn.b];
+    var avg = sampleTrailLine(na.x, na.y, nb.x, nb.y, samples);
+    conn.connected = avg > thresh;
+    if (conn.connected) union(conn.a, conn.b);
+  }
+
+  var root0 = find(0);
+  var allConnected = targetNodes.every(function(_, i) { return find(i) === root0; });
+
+  if (allConnected) {
+    targetNodes.forEach(function(n) { n.connected = true; });
+  } else {
+    for (var i = 0; i < targetNodes.length; i++) {
+      var hasPartner = false;
+      for (var j = 0; j < targetNodes.length; j++) {
+        if (i !== j && find(i) === find(j)) { hasPartner = true; break; }
+      }
+      targetNodes[i].connected = hasPartner;
+    }
+  }
+
+  updateHUD();
+
+  if (allConnected && gameState === 'PLAYING') {
+    triggerSuccess();
+  }
+}
+
+// ── Overlay Rendering (Canvas 2D) ────────────────────────────────────────────
+
+function drawOverlay(gameTime) {
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+  var w = overlay.width;
+  var h = overlay.height;
+
+  // Draw target nodes
+  for (var i = 0; i < targetNodes.length; i++) {
+    var n = targetNodes[i];
+    // Convert normalized to canvas coords (flip Y)
+    var sx = n.x * w;
+    var sy = (1 - n.y) * h;
+
+    var pulse = 0.8 + 0.2 * Math.sin(gameTime * 3.0 + i * 1.5);
+    var nodeR = Math.min(w, h) * 0.02;
+
+    if (n.connected) {
+      // Green glow
+      var grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, nodeR * 3);
+      grad.addColorStop(0, 'rgba(106, 170, 100, ' + (0.4 * pulse) + ')');
+      grad.addColorStop(0.5, 'rgba(106, 170, 100, ' + (0.15 * pulse) + ')');
+      grad.addColorStop(1, 'rgba(106, 170, 100, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, nodeR * 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(106, 170, 100, ' + (0.9 * pulse) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, nodeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(170, 255, 150, ' + (0.6 * pulse) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, nodeR * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // Amber glow
+      var grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, nodeR * 3);
+      grad.addColorStop(0, 'rgba(221, 193, 101, ' + (0.5 * pulse) + ')');
+      grad.addColorStop(0.5, 'rgba(221, 193, 101, ' + (0.15 * pulse) + ')');
+      grad.addColorStop(1, 'rgba(221, 193, 101, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, nodeR * 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(221, 193, 101, ' + (0.9 * pulse) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, nodeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 233, 163, ' + (0.5 * pulse) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, nodeR * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Draw food markers
+  for (var f = 0; f < foodSources.length; f++) {
+    var food = foodSources[f];
+    var fx = food.x * w;
+    var fy = (1 - food.y) * h;
+    var fr = Math.min(w, h) * 0.008;
+
+    ctx.fillStyle = 'rgba(229, 89, 28, 0.7)';
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(229, 89, 28, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr * 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Draw obstacle zone hints (translucent)
+  for (var oi = 0; oi < obstacleZones.length; oi++) {
+    var ob = obstacleZones[oi];
+    var ox = ob.x * w;
+    var oy = (1 - ob.y) * h;
+    var or = ob.radius * Math.min(w, h);
+
+    ctx.strokeStyle = 'rgba(229, 89, 28, 0.15)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(ox, oy, or, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+// ── Apply obstacle decay zones (modify diffuse pass) ─────────────────────────
+// For simplicity, we apply obstacle zones by injecting negative pheromone
+// in the obstacle region each frame (faster decay simulation)
+
+function applyObstacles() {
+  if (obstacleZones.length === 0) return;
+  // We reduce trail values in obstacle zones by adding a decay pass
+  // Simulated by injecting a "negative food" splat
+  for (var oi = 0; oi < obstacleZones.length; oi++) {
+    var ob = obstacleZones[oi];
+    // Use the food shader with a negative-ish effect by clearing more in that region
+    // Actually we'll just lower the decay rate for the diffuse pass by running an extra
+    // diffuse with higher decay in obstacle areas. For simplicity, apply as a darkening splat.
+
+    var prog = foodProg;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[trailIdx]);
+    gl.viewport(0, 0, TRAIL_SIZE, TRAIL_SIZE);
+    gl.useProgram(prog);
+    gl.uniform2f(prog.uniforms.u_center, ob.x, ob.y);
+    gl.uniform1f(prog.uniforms.u_radius, ob.radius);
+    gl.uniform1f(prog.uniforms.u_amount, -15); // negative to reduce trail
+    gl.uniform2f(prog.uniforms.u_texelSize, 1 / TRAIL_SIZE, 1 / TRAIL_SIZE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    drawQuad();
+    gl.disable(gl.BLEND);
+  }
+}
+
+// ── Main Loop ────────────────────────────────────────────────────────────────
+
+var startTime = performance.now();
+var connectionCheckTimer = 0;
+var frameCount = 0;
+
+function frame() {
+  requestAnimationFrame(frame);
+
+  var now = performance.now();
+  var gameTime = (now - startTime) / 1000;
+
+  // Timer
+  if (gameState === 'PLAYING' && !paused && timerRemaining > 0) {
+    timerRemaining = currentLevel.timeLimit - (now - timerStart) / 1000;
+    if (timerRemaining <= 0) {
+      timerRemaining = 0;
+      document.getElementById('hud-timer').textContent = '0';
+      triggerFail();
+      return;
+    }
+    document.getElementById('hud-timer').textContent = Math.ceil(timerRemaining);
+  }
+
+  // Simulate
+  if (!paused) {
+    for (var i = 0; i < stepsPerFrame; i++) {
+      passAgentUpdate();
+      passDeposit();
+      passDiffuse();
+    }
+
+    // Apply obstacle zones
+    applyObstacles();
+
+    // Inject food pheromone continuously for fresh food sources
+    for (var f = 0; f < foodSources.length; f++) {
+      var food = foodSources[f];
+      // Re-inject a small amount of food pheromone to keep attracting agents
+      var age = foodSources.length - f; // older food fades
+      if (age < 10) { // keep injecting for recent food
+        var prog = foodProg;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, trailFBO[trailIdx]);
+        gl.viewport(0, 0, TRAIL_SIZE, TRAIL_SIZE);
+        gl.useProgram(prog);
+        gl.uniform2f(prog.uniforms.u_center, food.x, food.y);
+        gl.uniform1f(prog.uniforms.u_radius, 0.04);
+        gl.uniform1f(prog.uniforms.u_amount, 20);
+        gl.uniform2f(prog.uniforms.u_texelSize, 1 / TRAIL_SIZE, 1 / TRAIL_SIZE);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        drawQuad();
+        gl.disable(gl.BLEND);
+      }
+    }
+
+    // Check connections periodically
+    if (gameState === 'PLAYING') {
+      if (connectionGraceFrames > 0) {
+        connectionGraceFrames--;
+      } else if (foodPlacedCount > 0) {
+        connectionCheckTimer++;
+        if (connectionCheckTimer > 20) {
+          connectionCheckTimer = 0;
+          checkConnections();
+        }
+      }
+    }
+  }
+
+  // Display
+  passDisplay();
+
+  // Overlay
+  drawOverlay(gameTime);
+
+  frameCount++;
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+
+resetForMenu();
+frame();
+</script>
+</body>
+</html>

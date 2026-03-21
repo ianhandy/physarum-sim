@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>PHYSARUM — Network Builder</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #241200; overflow: hidden;
+    font-family: 'Fira Code', 'SF Mono', monospace;
+    color: #DDC165;
+    -webkit-user-select: none; user-select: none;
+    touch-action: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  /* ── Shared UI ─────────────────────────────────────────────────── */
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    pointer-events: none; opacity: 0;
+    transition: opacity 0.5s ease, transform 0.4s ease;
+    transform: translateY(8px);
+    z-index: 10;
+  }
+  .screen.active { pointer-events: auto; opacity: 1; transform: translateY(0); }
+  .screen.exiting { opacity: 0; transform: translateY(-12px); pointer-events: none; }
+
+  .btn {
+    display: inline-block; padding: 12px 28px; margin: 6px;
+    border: 1px solid rgba(221,193,101,0.4); border-radius: 6px;
+    background: rgba(18,10,2,0.85); color: #DDC165;
+    font-family: inherit; font-size: 13px; letter-spacing: 0.08em;
+    cursor: pointer; transition: all 0.2s;
+    min-width: 140px; text-align: center;
+  }
+  .btn:hover, .btn:active { border-color: #E5591C; color: #FFE9A3; background: rgba(229,89,28,0.15); }
+  .btn.primary { border-color: #E5591C; background: rgba(229,89,28,0.2); color: #FFE9A3; }
+  .btn:disabled { opacity: 0.3; pointer-events: none; }
+
+  /* ── Menu ───────────────────────────────────────────────────────── */
+  #menu-screen { background: rgba(36,18,0,0.6); }
+  .menu-title {
+    font-size: clamp(42px, 10vw, 72px); font-weight: 600;
+    color: #FFE9A3; letter-spacing: 0.2em;
+    text-shadow: 0 0 40px rgba(229,89,28,0.3);
+    margin-bottom: 0;
+  }
+  .menu-sub {
+    font-size: clamp(11px, 2.5vw, 14px); color: #DDC165; opacity: 0.6;
+    letter-spacing: 0.12em; margin-bottom: 32px; font-weight: 300;
+  }
+  .menu-tagline {
+    font-size: 11px; color: #DDC165; opacity: 0.35;
+    margin-top: 28px; font-weight: 300; letter-spacing: 0.05em;
+  }
+
+  /* ── Level Select ──────────────────────────────────────────────── */
+  #level-screen { background: rgba(36,18,0,0.75); overflow-y: auto; }
+  .level-header {
+    font-size: 18px; letter-spacing: 0.15em; color: #FFE9A3;
+    margin-bottom: 20px; margin-top: 20px;
+  }
+  .level-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    max-width: 420px; width: 90%; padding-bottom: 20px;
+  }
+  @media (min-width: 640px) { .level-grid { grid-template-columns: repeat(3, 1fr); max-width: 540px; } }
+  .level-card {
+    padding: 14px 12px; border: 1px solid rgba(221,193,101,0.2);
+    border-radius: 8px; background: rgba(18,10,2,0.8);
+    cursor: pointer; transition: all 0.2s; text-align: center;
+    position: relative;
+  }
+  .level-card:hover { border-color: #E5591C; }
+  .level-card.locked { opacity: 0.35; pointer-events: none; }
+  .level-card .lname { font-size: 11px; margin-bottom: 4px; color: #FFE9A3; font-weight: 500; }
+  .level-card .lstars { font-size: 14px; letter-spacing: 3px; color: #E5591C; }
+  .level-card .lstars .empty { opacity: 0.2; }
+  .level-card .lock-icon {
+    position: absolute; top: 8px; right: 8px; font-size: 12px; opacity: 0.4;
+  }
+  .back-row { margin-top: 16px; margin-bottom: 20px; }
+
+  /* ── Playing HUD ───────────────────────────────────────────────── */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.4s; }
+  #hud.active { opacity: 1; }
+  #hud .hud-el {
+    position: absolute; font-size: 12px; padding: 6px 12px;
+    background: rgba(18,10,2,0.75); border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 6px; pointer-events: auto;
+  }
+  #hud-food { top: 12px; left: 12px; }
+  #hud-nodes { top: 12px; right: 12px; }
+  #hud-level-name { top: 12px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.6; }
+  #hud-timer { bottom: 60px; left: 50%; transform: translateX(-50%); font-size: 18px; color: #E5591C; font-weight: 600; }
+  #hud-timer.hidden { display: none; }
+  #hud-bottom {
+    position: absolute; bottom: 12px; right: 12px;
+    display: flex; gap: 8px;
+  }
+  #hud-bottom .hud-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid rgba(221,193,101,0.3); background: rgba(18,10,2,0.8);
+    color: #DDC165; font-size: 16px; cursor: pointer; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+    font-family: inherit; transition: all 0.2s;
+  }
+  #hud-bottom .hud-btn:hover { border-color: #E5591C; }
+
+  /* ── Success ───────────────────────────────────────────────────── */
+  #success-screen { background: rgba(36,18,0,0.7); }
+  .success-title {
+    font-size: clamp(32px, 8vw, 52px); font-weight: 600;
+    color: #FFE9A3; letter-spacing: 0.15em;
+    text-shadow: 0 0 30px rgba(229,89,28,0.4);
+    margin-bottom: 12px;
+  }
+  .success-stars { font-size: 36px; letter-spacing: 8px; color: #E5591C; margin-bottom: 16px; }
+  .success-stars .empty { opacity: 0.2; }
+  .star-detail { font-size: 10px; opacity: 0.5; margin-bottom: 2px; line-height: 1.6; }
+  .fact-card {
+    max-width: 380px; width: 85%; margin: 20px 0;
+    padding: 16px 18px; border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 8px; background: rgba(18,10,2,0.6);
+    font-size: 11px; line-height: 1.6; color: #DDC165; opacity: 0.8;
+    font-weight: 300;
+  }
+  .fact-card .fact-label { color: #E5591C; font-size: 9px; letter-spacing: 0.15em; margin-bottom: 6px; font-weight: 500; }
+
+  /* ── Fail ───────────────────────────────────────────────────────── */
+  #fail-screen { background: rgba(36,18,0,0.75); }
+  .fail-title {
+    font-size: clamp(28px, 7vw, 44px); font-weight: 600;
+    color: #E5591C; letter-spacing: 0.12em; margin-bottom: 20px;
+  }
+
+  /* ── Sandbox Controls ──────────────────────────────────────────── */
+  #sandbox-controls {
+    position: fixed; top: 12px; right: 12px; width: 220px; padding: 14px;
+    background: rgba(18,10,2,0.92); border: 1px solid rgba(221,193,101,0.15);
+    border-radius: 10px; font-size: 11px; z-index: 15;
+    max-height: calc(100vh - 24px); overflow-y: auto;
+    display: none;
+  }
+  #sandbox-controls.active { display: block; }
+  #sandbox-controls h3 { font-size: 12px; letter-spacing: 0.12em; color: #FFE9A3; margin-bottom: 8px; }
+  .sb-row { margin-bottom: 5px; }
+  .sb-label { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 1px; }
+  .sb-label span:last-child { color: #FFE9A3; }
+  input[type="range"] {
+    width: 100%; -webkit-appearance: none; height: 3px; border-radius: 2px;
+    background: rgba(221,193,101,0.2); outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+    background: #DDC165; cursor: pointer; border: 2px solid #241200;
+  }
+  .sb-toggle-btn {
+    position: fixed; top: 12px; right: 12px; width: 36px; height: 36px;
+    border-radius: 50%; border: 1px solid rgba(221,193,101,0.3);
+    background: rgba(18,10,2,0.8); color: #DDC165; font-size: 14px;
+    cursor: pointer; z-index: 16; display: none; align-items: center; justify-content: center;
+    font-family: inherit;
+  }
+  .sb-toggle-btn.active { display: flex; }
+
+  /* ── Help Overlay ──────────────────────────────────────────────── */
+  #help-overlay {
+    position: fixed; inset: 0; background: rgba(36,18,0,0.9);
+    z-index: 50; display: none; align-items: center; justify-content: center;
+  }
+  #help-overlay.active { display: flex; }
+  .help-content {
+    max-width: 400px; width: 85%; padding: 28px;
+    background: rgba(18,10,2,0.95); border: 1px solid rgba(221,193,101,0.2);
+    border-radius: 10px; font-size: 12px; line-height: 1.7;
+  }
+  .help-content h3 { color: #FFE9A3; letter-spacing: 0.12em; margin-bottom: 12px; font-size: 14px; }
+  .help-content p { margin-bottom: 10px; opacity: 0.8; }
+  .help-content .hl { color: #E5591C; }
+
+  /* ── Pause Overlay ─────────────────────────────────────────────── */
+  #pause-overlay {
+    position: fixed; inset: 0; background: rgba(36,18,0,0.7);
+    z-index: 20; display: none; align-items: center; justify-content: center;
+    flex-direction: column;
+  }
+  #pause-overlay.active { display: flex; }
+  .pause-title { font-size: 28px; color: #FFE9A3; letter-spacing: 0.15em; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- MENU -->
+<div id="menu-screen" class="screen active">
+  <div class="menu-title">PHYSARUM</div>
+  <div class="menu-sub">Network Builder</div>
+  <button class="btn primary" onclick="showLevelSelect('tutorial')">Tutorial</button>
+  <button class="btn" onclick="showLevelSelect('puzzle')">Puzzles</button>
+  <button class="btn" onclick="startSandbox()">Sandbox</button>
+  <div class="menu-tagline">Guide a slime mold to build living networks</div>
+</div>
+
+<!-- LEVEL SELECT -->
+<div id="level-screen" class="screen">
+  <div class="level-header" id="level-header">TUTORIAL</div>
+  <div class="level-grid" id="level-grid"></div>
+  <div class="back-row">
+    <button class="btn" onclick="showScreen('menu-screen')">Back</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-el" id="hud-food">&#9679; 0 food</div>
+  <div class="hud-el" id="hud-nodes">0 / 0 connected</div>
+  <div class="hud-el" id="hud-level-name"></div>
+  <div class="hud-el hidden" id="hud-timer">60</div>
+  <div id="hud-bottom">
+    <button class="hud-btn" id="btn-undo" title="Undo">&#8617;</button>
+    <button class="hud-btn" id="btn-pause" title="Pause">&#10074;&#10074;</button>
+    <button class="hud-btn" id="btn-help" title="Help">?</button>
+  </div>
+</div>
+
+<!-- SUCCESS -->
+<div id="success-screen" class="screen">
+  <div class="success-title">Connected!</div>
+  <div class="success-stars" id="success-stars"></div>
+  <div id="star-details"></div>
+  <div class="fact-card" id="fact-card">
+    <div class="fact-label">DID YOU KNOW?</div>
+    <div id="fact-text"></div>
+  </div>
+  <div>
+    <button class="btn primary" id="btn-next-level">Next Level</button>
+    <button class="btn" onclick="showLevelSelect(currentCategory)">Level Select</button>
+  </div>
+</div>
+
+<!-- FAIL -->
+<div id="fail-screen" class="screen">
+  <div class="fail-title">Time's Up!</div>
+  <div>
+    <button class="btn primary" id="btn-retry">Retry</button>
+    <button class="btn" onclick="showLevelSelect(currentCategory)">Back</button>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause-overlay">
+  <div class="pause-title">PAUSED</div>
+  <button class="btn primary" id="btn-resume">Resume</button>
+  <button class="btn" onclick="quitToMenu()">Quit to Menu</button>
+</div>
+
+<!-- HELP -->
+<div id="help-overlay">
+  <div class="help-content">
+    <h3>HOW TO PLAY</h3>
+    <p><span class="hl">Tap</span> to place food sources. Physarum agents grow toward food, building transport networks of slime mold.</p>
+    <p>Your goal: connect all <span class="hl">glowing target nodes</span> by growing slime networks between them.</p>
+    <p><span class="hl">Amber</span> nodes are unconnected. <span class="hl">Green</span> nodes are connected.</p>
+    <p><span class="hl">Drag</span> to orbit the camera. <span class="hl">Pinch/scroll</span> to zoom.</p>
+    <p>Use food wisely — you have a limited supply!</p>
+    <button class="btn" onclick="closeHelp()" style="margin-top:12px">Got it</button>
+  </div>
+</div>
+
+<!-- SANDBOX CONTROLS -->
+<button class="sb-toggle-btn" id="sb-toggle" onclick="toggleSandboxPanel()">&#9881;</button>
+<div id="sandbox-controls">
+  <h3>SANDBOX</h3>
+  <div class="sb-row">
+    <div class="sb-label"><span>Sensor Angle</span><span id="sv-sa">30°</span></div>
+    <input type="range" id="sr-sa" min="5" max="90" step="1" value="30">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Sensor Dist</span><span id="sv-sd">6</span></div>
+    <input type="range" id="sr-sd" min="1" max="25" step="1" value="6">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Rotation</span><span id="sv-rs">45°</span></div>
+    <input type="range" id="sr-rs" min="5" max="180" step="1" value="45">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Move Speed</span><span id="sv-ms">1.0</span></div>
+    <input type="range" id="sr-ms" min="0.2" max="3" step="0.1" value="1">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Deposit</span><span id="sv-dep">0.80</span></div>
+    <input type="range" id="sr-dep" min="0.1" max="3.0" step="0.05" value="0.8">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Decay</span><span id="sv-dec">0.900</span></div>
+    <input type="range" id="sr-dec" min="0.78" max="0.96" step="0.005" value="0.90">
+  </div>
+  <div class="sb-row">
+    <div class="sb-label"><span>Brightness</span><span id="sv-bri">4.0</span></div>
+    <input type="range" id="sr-bri" min="0.5" max="12" step="0.1" value="4">
+  </div>
+  <div style="margin-top:10px">
+    <button class="btn" style="padding:8px 16px;font-size:10px;min-width:0" onclick="clearSandbox()">Clear</button>
+    <button class="btn" style="padding:8px 16px;font-size:10px;min-width:0" onclick="quitToMenu()">Menu</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ── Canvas & GL (must be first — referenced throughout) ──────────────────────
+// Use var to avoid temporal dead zone issues with onclick handlers
+var canvas = document.getElementById('c');
+var gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+if (!gl) { document.body.innerHTML = '<p style="color:#DDC165;padding:40px">WebGL2 required</p>'; throw 0; }
+
+// ── Volume & Config ──────────────────────────────────────────────────────────
+const isMobile = window.innerWidth < 640;
+const V = isMobile ? 64 : 80;
+const V3 = V * V * V;
+
+const P = {
+  sensorAngle: 30, sensorDist: 6, rotSpeed: 45,
+  moveSpeed: 1.0, deposit: 0.8, decay: 0.90,
+  raySteps: isMobile ? 64 : 80, brightness: 4.0
+};
+
+// ── Agent State (CPU) ────────────────────────────────────────────────────────
+let agents = new Float32Array(0);
+let numAgents = 0;
+const MAX_AGENTS = 200000;
+let agentPool = new Float32Array(MAX_AGENTS * 6);
+
+function resetAgents() {
+  numAgents = 0;
+  agents = agentPool;
+}
+
+function spawnAgentsAt(cx, cy, cz, count, spread) {
+  spread = spread || 0.06;
+  const start = numAgents;
+  const add = Math.min(count, MAX_AGENTS - numAgents);
+  for (let i = 0; i < add; i++) {
+    const o = (start + i) * 6;
+    const r = spread * Math.cbrt(Math.random());
+    const theta = Math.acos(2 * Math.random() - 1);
+    const phi = Math.random() * Math.PI * 2;
+    agentPool[o]   = cx + r * Math.sin(theta) * Math.cos(phi);
+    agentPool[o+1] = cy + r * Math.sin(theta) * Math.sin(phi);
+    agentPool[o+2] = cz + r * Math.cos(theta);
+    const dt = Math.acos(2 * Math.random() - 1);
+    const dp = Math.random() * Math.PI * 2;
+    agentPool[o+3] = Math.sin(dt) * Math.cos(dp);
+    agentPool[o+4] = Math.sin(dt) * Math.sin(dp);
+    agentPool[o+5] = Math.cos(dt);
+  }
+  numAgents += add;
+}
+
+// ── Volume (CPU) ─────────────────────────────────────────────────────────────
+let volume = new Float32Array(V3);
+
+function vIdx(x, y, z) {
+  x = ((x % V) + V) % V;
+  y = ((y % V) + V) % V;
+  z = ((z % V) + V) % V;
+  return x + y * V + z * V * V;
+}
+
+function sampleVol(x, y, z) {
+  return volume[vIdx(Math.floor(x) | 0, Math.floor(y) | 0, Math.floor(z) | 0)];
+}
+
+// ── Game State ───────────────────────────────────────────────────────────────
+let gameState = 'MENU'; // MENU, LEVEL_SELECT, PLAYING, SUCCESS, FAIL, SANDBOX
+let currentLevel = null;
+let currentLevelIdx = -1;
+let currentCategory = 'tutorial';
+let foodSources = [];     // {x,y,z, radius:0.08, strength, remaining}
+let targetNodes = [];     // {x,y,z, connected:false}
+let connections = [];     // [{a,b, connected:false}] — pairs to check
+let foodRemaining = 0;
+let timerRemaining = -1;  // -1 = no timer
+let timerStart = 0;
+let paused = false;
+let simRunning = true;
+let levelStartTime = 0;
+let autoOrbit = true;
+let foodPlacedCount = 0;
+let obstacleZones = [];
+let connectionGraceFrames = 0; // delay before checking connections   // {x,y,z, radius, decayMult}
+
+// ── Level Definitions ────────────────────────────────────────────────────────
+const LEVELS = [
+  // TUTORIAL 1-5
+  {
+    name: "First Contact", category: "tutorial", idx: 0,
+    nodes: [{x:0.35,y:0.5,z:0.5},{x:0.65,y:0.5,z:0.5}],
+    food: 5, timeLimit: -1,
+    fact: "Physarum polycephalum is a single-celled organism with millions of nuclei — one of the largest cells on Earth.",
+    sim: { sensorAngle:30, sensorDist:6, rotSpeed:45, moveSpeed:1.0, deposit:0.8, decay:0.90, brightness:4.0 },
+    agentsPerNode: 80, connectionThreshold: 0.4,
+    starFood: 3, starTime: 45
+  },
+  {
+    name: "The Bridge", category: "tutorial", idx: 1,
+    nodes: [{x:0.2,y:0.5,z:0.5},{x:0.8,y:0.5,z:0.5}],
+    food: 3, timeLimit: -1,
+    fact: "In 2010, researchers placed food on a map of Tokyo. The physarum recreated the city's rail network.",
+    sim: { sensorAngle:25, sensorDist:8, rotSpeed:40, moveSpeed:1.2, deposit:0.9, decay:0.91, brightness:4.5 },
+    agentsPerNode: 80, connectionThreshold: 0.35,
+    starFood: 2, starTime: 50
+  },
+  {
+    name: "Three's Company", category: "tutorial", idx: 2,
+    nodes: [{x:0.5,y:0.5,z:0.3},{x:0.3,y:0.5,z:0.7},{x:0.7,y:0.5,z:0.7}],
+    food: 5, timeLimit: -1,
+    fact: "Physarum naturally builds minimum spanning trees — the most efficient network connecting all points.",
+    sim: { sensorAngle:28, sensorDist:7, rotSpeed:42, moveSpeed:1.0, deposit:0.85, decay:0.91, brightness:4.0 },
+    agentsPerNode: 80, connectionThreshold: 0.35,
+    starFood: 3, starTime: 55
+  },
+  {
+    name: "The Maze", category: "tutorial", idx: 3,
+    nodes: [{x:0.2,y:0.5,z:0.5},{x:0.8,y:0.5,z:0.5}],
+    food: 4, timeLimit: -1,
+    obstacles: [{x:0.5,y:0.5,z:0.5, radius:0.12, decayMult:0.6}],
+    fact: "Real physarum can solve mazes. It explores all paths, then withdraws from dead ends.",
+    sim: { sensorAngle:25, sensorDist:8, rotSpeed:40, moveSpeed:1.1, deposit:0.9, decay:0.91, brightness:4.5 },
+    agentsPerNode: 80, connectionThreshold: 0.3,
+    starFood: 3, starTime: 60
+  },
+  {
+    name: "Under Pressure", category: "tutorial", idx: 4,
+    nodes: [{x:0.3,y:0.5,z:0.3},{x:0.7,y:0.5,z:0.3},{x:0.3,y:0.5,z:0.7},{x:0.7,y:0.5,z:0.7}],
+    food: 6, timeLimit: 60,
+    fact: "Physarum has no brain, yet it can learn. It adapts its growth patterns based on past experience.",
+    sim: { sensorAngle:30, sensorDist:7, rotSpeed:45, moveSpeed:1.1, deposit:0.9, decay:0.91, brightness:4.0 },
+    agentsPerNode: 80, connectionThreshold: 0.35,
+    starFood: 4, starTime: 40
+  },
+  // PUZZLE 6-10
+  {
+    name: "The Cross", category: "puzzle", idx: 5,
+    nodes: [{x:0.3,y:0.5,z:0.3},{x:0.7,y:0.5,z:0.3},{x:0.3,y:0.5,z:0.7},{x:0.7,y:0.5,z:0.7}],
+    food: 4, timeLimit: -1,
+    fact: "Physarum uses oscillating chemical signals to coordinate flow across its entire body — no central brain required.",
+    sim: { sensorAngle:28, sensorDist:7, rotSpeed:42, moveSpeed:1.0, deposit:0.85, decay:0.905, brightness:4.0 },
+    agentsPerNode: 80, connectionThreshold: 0.35,
+    starFood: 3, starTime: 50
+  },
+  {
+    name: "Long Distance", category: "puzzle", idx: 6,
+    nodes: [{x:0.15,y:0.15,z:0.15},{x:0.85,y:0.85,z:0.85}],
+    food: 3, timeLimit: -1,
+    fact: "A single physarum organism in a lab grew to cover 5.5 square meters — larger than a king-size bed.",
+    sim: { sensorAngle:22, sensorDist:10, rotSpeed:35, moveSpeed:1.3, deposit:1.0, decay:0.92, brightness:5.0 },
+    agentsPerNode: 80, connectionThreshold: 0.25,
+    starFood: 2, starTime: 55
+  },
+  {
+    name: "Pentagon", category: "puzzle", idx: 7,
+    nodes: (function() {
+      const n = [];
+      for (let i = 0; i < 5; i++) {
+        const a = i * Math.PI * 2 / 5 - Math.PI/2;
+        n.push({x: 0.5 + 0.28 * Math.cos(a), y: 0.5, z: 0.5 + 0.28 * Math.sin(a)});
+      }
+      return n;
+    })(),
+    food: 6, timeLimit: -1,
+    fact: "Physarum is neither plant, animal, nor fungus. It belongs to its own kingdom: the protists.",
+    sim: { sensorAngle:30, sensorDist:6, rotSpeed:45, moveSpeed:1.0, deposit:0.85, decay:0.91, brightness:4.0 },
+    agentsPerNode: 60, connectionThreshold: 0.35,
+    starFood: 4, starTime: 60
+  },
+  {
+    name: "The Stack", category: "puzzle", idx: 8,
+    nodes: [{x:0.5,y:0.2,z:0.5},{x:0.5,y:0.4,z:0.5},{x:0.5,y:0.6,z:0.5},{x:0.5,y:0.8,z:0.5}],
+    food: 5, timeLimit: -1,
+    fact: "In Japan, physarum is a delicacy called 'tamagoyaki-nendo' — and it can move at 4cm per hour.",
+    sim: { sensorAngle:30, sensorDist:7, rotSpeed:45, moveSpeed:1.0, deposit:0.9, decay:0.91, brightness:4.5 },
+    agentsPerNode: 80, connectionThreshold: 0.35,
+    starFood: 3, starTime: 50
+  },
+  {
+    name: "Starfish", category: "puzzle", idx: 9,
+    nodes: (function() {
+      const n = [{x:0.5,y:0.5,z:0.5}];
+      for (let i = 0; i < 5; i++) {
+        const a = i * Math.PI * 2 / 5;
+        n.push({x: 0.5 + 0.32 * Math.cos(a), y: 0.5, z: 0.5 + 0.32 * Math.sin(a)});
+      }
+      return n;
+    })(),
+    food: 7, timeLimit: -1,
+    fact: "Over 700 species of slime mold have been identified. They thrive in forests, feeding on bacteria and decaying matter.",
+    sim: { sensorAngle:28, sensorDist:7, rotSpeed:42, moveSpeed:1.0, deposit:0.85, decay:0.91, brightness:4.0 },
+    agentsPerNode: 60, connectionThreshold: 0.35,
+    starFood: 5, starTime: 55
+  }
+];
+
+// ── Progress (localStorage) ──────────────────────────────────────────────────
+let progress = JSON.parse(localStorage.getItem('physarum-progress') || 'null') || {
+  unlocked: [0], // level indices unlocked
+  stars: {}      // levelIdx -> star count
+};
+function saveProgress() { localStorage.setItem('physarum-progress', JSON.stringify(progress)); }
+function isUnlocked(idx) {
+  if (idx <= 0) return true;
+  // Tutorial levels unlock sequentially
+  if (idx < 5) return progress.unlocked.includes(idx);
+  // Puzzle levels unlock after all tutorials complete
+  if (idx >= 5) {
+    const allTutorial = [0,1,2,3,4].every(i => progress.stars[i] >= 1);
+    return allTutorial;
+  }
+  return false;
+}
+function unlockNext(idx) {
+  const next = idx + 1;
+  if (next < LEVELS.length && !progress.unlocked.includes(next)) {
+    progress.unlocked.push(next);
+  }
+  saveProgress();
+}
+
+// ── Screen Management ────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => {
+    if (s.classList.contains('active')) {
+      s.classList.add('exiting');
+      s.classList.remove('active');
+      setTimeout(() => s.classList.remove('exiting'), 500);
+    }
+  });
+  const hud = document.getElementById('hud');
+  hud.classList.remove('active');
+  document.getElementById('sandbox-controls').classList.remove('active');
+  document.getElementById('sb-toggle').classList.remove('active');
+
+  if (id) {
+    setTimeout(() => {
+      document.getElementById(id).classList.add('active');
+    }, 100);
+  }
+
+  if (id === 'menu-screen') {
+    gameState = 'MENU';
+    autoOrbit = true;
+    canvas.style.cursor = 'default';
+  }
+}
+
+function showLevelSelect(category) {
+  currentCategory = category;
+  gameState = 'LEVEL_SELECT';
+  autoOrbit = true;
+  canvas.style.cursor = 'default';
+  const header = document.getElementById('level-header');
+  header.textContent = category === 'tutorial' ? 'TUTORIAL' : 'PUZZLES';
+  const grid = document.getElementById('level-grid');
+  grid.innerHTML = '';
+  const levels = LEVELS.filter(l => l.category === category);
+  levels.forEach(lv => {
+    const card = document.createElement('div');
+    card.className = 'level-card' + (isUnlocked(lv.idx) ? '' : ' locked');
+    const stars = progress.stars[lv.idx] || 0;
+    let starStr = '';
+    for (let i = 0; i < 3; i++) starStr += i < stars ? '<span>&#9733;</span>' : '<span class="empty">&#9733;</span>';
+    card.innerHTML = `
+      <div class="lname">${lv.name}</div>
+      <div class="lstars">${starStr}</div>
+      ${isUnlocked(lv.idx) ? '' : '<div class="lock-icon">&#128274;</div>'}
+    `;
+    if (isUnlocked(lv.idx)) {
+      card.addEventListener('click', () => startLevel(lv.idx));
+    }
+    grid.appendChild(card);
+  });
+  showScreen('level-screen');
+}
+
+// ── Start Level ──────────────────────────────────────────────────────────────
+function startLevel(idx) {
+  currentLevelIdx = idx;
+  currentLevel = LEVELS[idx];
+  showScreen(null);
+
+  // Apply sim params
+  Object.assign(P, currentLevel.sim);
+
+  // Reset simulation
+  volume.fill(0);
+  resetAgents();
+  foodSources = [];
+  foodPlacedCount = 0;
+  obstacleZones = currentLevel.obstacles ? currentLevel.obstacles.slice() : [];
+
+  // Setup target nodes
+  targetNodes = currentLevel.nodes.map(n => ({...n, connected: false}));
+
+  // Build connections (all pairs)
+  connections = [];
+  for (let i = 0; i < targetNodes.length; i++) {
+    for (let j = i + 1; j < targetNodes.length; j++) {
+      connections.push({a: i, b: j, connected: false});
+    }
+  }
+
+  // Spawn agents near each node
+  const aPer = currentLevel.agentsPerNode || 120;
+  targetNodes.forEach(n => spawnAgentsAt(n.x, n.y, n.z, aPer, 0.05));
+
+  foodRemaining = currentLevel.food;
+  timerRemaining = currentLevel.timeLimit;
+  timerStart = performance.now();
+  levelStartTime = performance.now();
+  connectionGraceFrames = 90; // ~1.5s grace period before checking connections
+  paused = false;
+  simRunning = true;
+  gameState = 'PLAYING';
+  autoOrbit = false;
+  canvas.style.cursor = 'crosshair';
+
+  // Update HUD
+  updateHUD();
+  document.getElementById('hud').classList.add('active');
+  document.getElementById('hud-timer').classList.toggle('hidden', timerRemaining < 0);
+  document.getElementById('hud-level-name').textContent = currentLevel.name;
+
+  // Upload uniforms
+  updateNodeUniforms();
+  updateFoodUniforms();
+}
+
+function startSandbox() {
+  currentLevelIdx = -1;
+  currentLevel = null;
+  showScreen(null);
+
+  Object.assign(P, { sensorAngle:30, sensorDist:6, rotSpeed:45, moveSpeed:1.0, deposit:0.8, decay:0.90, brightness:4.0 });
+
+  volume.fill(0);
+  resetAgents();
+  foodSources = [];
+  targetNodes = [];
+  connections = [];
+  obstacleZones = [];
+  foodRemaining = 999;
+  timerRemaining = -1;
+  paused = false;
+  simRunning = true;
+  gameState = 'SANDBOX';
+  autoOrbit = false;
+  canvas.style.cursor = 'crosshair';
+
+  document.getElementById('hud').classList.remove('active');
+  document.getElementById('sb-toggle').classList.add('active');
+  syncSandboxSliders();
+
+  updateNodeUniforms();
+  updateFoodUniforms();
+}
+
+function clearSandbox() {
+  volume.fill(0);
+  resetAgents();
+  foodSources = [];
+  updateFoodUniforms();
+}
+
+function toggleSandboxPanel() {
+  document.getElementById('sandbox-controls').classList.toggle('active');
+}
+
+function syncSandboxSliders() {
+  document.getElementById('sr-sa').value = P.sensorAngle;
+  document.getElementById('sv-sa').textContent = P.sensorAngle + '°';
+  document.getElementById('sr-sd').value = P.sensorDist;
+  document.getElementById('sv-sd').textContent = P.sensorDist;
+  document.getElementById('sr-rs').value = P.rotSpeed;
+  document.getElementById('sv-rs').textContent = P.rotSpeed + '°';
+  document.getElementById('sr-ms').value = P.moveSpeed;
+  document.getElementById('sv-ms').textContent = P.moveSpeed.toFixed(1);
+  document.getElementById('sr-dep').value = P.deposit;
+  document.getElementById('sv-dep').textContent = P.deposit.toFixed(2);
+  document.getElementById('sr-dec').value = P.decay;
+  document.getElementById('sv-dec').textContent = P.decay.toFixed(3);
+  document.getElementById('sr-bri').value = P.brightness;
+  document.getElementById('sv-bri').textContent = P.brightness.toFixed(1);
+}
+
+// Sandbox sliders
+const sbCtrls = [
+  ['sr-sa','sv-sa', v => { P.sensorAngle=+v; return v+'°'; }],
+  ['sr-sd','sv-sd', v => { P.sensorDist=+v; return v; }],
+  ['sr-rs','sv-rs', v => { P.rotSpeed=+v; return v+'°'; }],
+  ['sr-ms','sv-ms', v => { P.moveSpeed=+v; return (+v).toFixed(1); }],
+  ['sr-dep','sv-dep', v => { P.deposit=+v; return (+v).toFixed(2); }],
+  ['sr-dec','sv-dec', v => { P.decay=+v; return (+v).toFixed(3); }],
+  ['sr-bri','sv-bri', v => { P.brightness=+v; return (+v).toFixed(1); }],
+];
+sbCtrls.forEach(([rid,vid,fn]) => {
+  document.getElementById(rid).addEventListener('input', function() {
+    document.getElementById(vid).textContent = fn(this.value);
+  });
+});
+
+// ── HUD Updates ──────────────────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('hud-food').innerHTML = '&#9679; ' + foodRemaining + ' food';
+  const connected = targetNodes.filter(n => n.connected).length;
+  document.getElementById('hud-nodes').textContent = connected + ' / ' + targetNodes.length + ' connected';
+}
+
+// ── Pause / Help / Undo ──────────────────────────────────────────────────────
+document.getElementById('btn-pause').addEventListener('click', () => {
+  if (gameState !== 'PLAYING') return;
+  paused = true;
+  document.getElementById('pause-overlay').classList.add('active');
+});
+document.getElementById('btn-resume').addEventListener('click', () => {
+  paused = false;
+  document.getElementById('pause-overlay').classList.remove('active');
+  if (timerRemaining > 0) timerStart = performance.now() - (currentLevel.timeLimit - timerRemaining) * 1000;
+});
+document.getElementById('btn-help').addEventListener('click', () => {
+  document.getElementById('help-overlay').classList.add('active');
+});
+function closeHelp() { document.getElementById('help-overlay').classList.remove('active'); }
+document.getElementById('btn-undo').addEventListener('click', () => {
+  if (foodSources.length === 0) return;
+  foodSources.pop();
+  foodRemaining++;
+  foodPlacedCount--;
+  updateHUD();
+  updateFoodUniforms();
+});
+
+function quitToMenu() {
+  paused = false;
+  document.getElementById('pause-overlay').classList.remove('active');
+  showScreen('menu-screen');
+  // Keep sim running for visual
+  resetForMenu();
+}
+
+function resetForMenu() {
+  volume.fill(0);
+  resetAgents();
+  foodSources = [];
+  targetNodes = [];
+  connections = [];
+  obstacleZones = [];
+  // spawn some agents for background visual
+  spawnAgentsAt(0.5, 0.5, 0.5, 15000, 0.25);
+  Object.assign(P, { sensorAngle:30, sensorDist:6, rotSpeed:45, moveSpeed:1.0, deposit:0.8, decay:0.90, brightness:4.0 });
+  updateNodeUniforms();
+  updateFoodUniforms();
+}
+
+// ── Success / Fail ───────────────────────────────────────────────────────────
+function triggerSuccess() {
+  gameState = 'SUCCESS';
+  canvas.style.cursor = 'default';
+  autoOrbit = true;
+
+  const elapsed = (performance.now() - levelStartTime) / 1000;
+  let stars = 1; // completed
+  if (foodRemaining >= (currentLevel.food - currentLevel.starFood)) stars = 2;
+  if (stars === 2 && elapsed < currentLevel.starTime) stars = 3;
+
+  progress.stars[currentLevelIdx] = Math.max(progress.stars[currentLevelIdx] || 0, stars);
+  unlockNext(currentLevelIdx);
+
+  // Build stars display
+  let starHtml = '';
+  for (let i = 0; i < 3; i++) starHtml += i < stars ? '<span>&#9733;</span>' : '<span class="empty">&#9733;</span>';
+  document.getElementById('success-stars').innerHTML = starHtml;
+
+  // Star details
+  const det = document.getElementById('star-details');
+  det.innerHTML = `
+    <div class="star-detail">&#9733; Level complete</div>
+    <div class="star-detail">${stars >= 2 ? '&#9733;' : '&#9734;'} Used ${currentLevel.food - foodRemaining}/${currentLevel.starFood} food or less</div>
+    <div class="star-detail">${stars >= 3 ? '&#9733;' : '&#9734;'} Completed in ${Math.floor(elapsed)}s (under ${currentLevel.starTime}s)</div>
+  `;
+
+  document.getElementById('fact-text').textContent = currentLevel.fact;
+
+  const nextIdx = currentLevelIdx + 1;
+  const btnNext = document.getElementById('btn-next-level');
+  btnNext.style.display = nextIdx < LEVELS.length ? '' : 'none';
+  btnNext.onclick = () => startLevel(nextIdx);
+
+  document.getElementById('hud').classList.remove('active');
+  setTimeout(() => showScreen('success-screen'), 300);
+}
+
+function triggerFail() {
+  gameState = 'FAIL';
+  canvas.style.cursor = 'default';
+  autoOrbit = true;
+  document.getElementById('hud').classList.remove('active');
+  document.getElementById('btn-retry').onclick = () => startLevel(currentLevelIdx);
+  setTimeout(() => showScreen('fail-screen'), 300);
+}
+
+// ── Food Placement (Raycasting) ──────────────────────────────────────────────
+let ghostPos = {x: -1, y: -1, z: -1, visible: false};
+let touchStartTime = 0;
+let touchStartPos = [0, 0];
+
+function screenToRay(sx, sy) {
+  const rect = canvas.getBoundingClientRect();
+  const nx = ((sx - rect.left) / rect.width) * 2 - 1;
+  const ny = 1 - ((sy - rect.top) / rect.height) * 2;
+
+  const invVP = currentInvVP;
+  if (!invVP) return null;
+
+  function mulMV(m, v) {
+    return [
+      m[0]*v[0]+m[4]*v[1]+m[8]*v[2]+m[12]*v[3],
+      m[1]*v[0]+m[5]*v[1]+m[9]*v[2]+m[13]*v[3],
+      m[2]*v[0]+m[6]*v[1]+m[10]*v[2]+m[14]*v[3],
+      m[3]*v[0]+m[7]*v[1]+m[11]*v[2]+m[15]*v[3]
+    ];
+  }
+
+  const near = mulMV(invVP, [nx, ny, -1, 1]);
+  const far = mulMV(invVP, [nx, ny, 1, 1]);
+  const ro = [near[0]/near[3], near[1]/near[3], near[2]/near[3]];
+  const fp = [far[0]/far[3], far[1]/far[3], far[2]/far[3]];
+  const rd = normV([fp[0]-ro[0], fp[1]-ro[1], fp[2]-ro[2]]);
+  return {ro, rd};
+}
+
+function normV(v) {
+  const l = Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+  return l > 0 ? [v[0]/l,v[1]/l,v[2]/l] : [0,0,1];
+}
+
+function rayPlaneIntersect(ro, rd, planeY) {
+  if (Math.abs(rd[1]) < 0.0001) return null;
+  const t = (planeY - ro[1]) / rd[1];
+  if (t < 0) return null;
+  const x = ro[0] + rd[0] * t;
+  const y = planeY;
+  const z = ro[2] + rd[2] * t;
+  if (x >= 0.02 && x <= 0.98 && z >= 0.02 && z <= 0.98) return {x, y, z};
+  return null;
+}
+
+function placeFood(sx, sy) {
+  if (foodRemaining <= 0) return;
+  const ray = screenToRay(sx, sy);
+  if (!ray) return;
+  const hit = rayPlaneIntersect(ray.ro, ray.rd, 0.5);
+  if (!hit) return;
+
+  foodSources.push({
+    x: hit.x, y: hit.y, z: hit.z,
+    radius: 0.08, strength: 1.0, remaining: 1.0
+  });
+  foodRemaining--;
+  foodPlacedCount++;
+
+  // Spawn agents at food location for instant response
+  spawnAgentsAt(hit.x, hit.y, hit.z, 200, 0.04);
+
+  updateHUD();
+  updateFoodUniforms();
+}
+
+function updateGhost(sx, sy) {
+  if (gameState !== 'PLAYING' && gameState !== 'SANDBOX') { ghostPos.visible = false; return; }
+  if (foodRemaining <= 0 && gameState === 'PLAYING') { ghostPos.visible = false; return; }
+  const ray = screenToRay(sx, sy);
+  if (!ray) { ghostPos.visible = false; return; }
+  const hit = rayPlaneIntersect(ray.ro, ray.rd, 0.5);
+  if (hit) {
+    ghostPos.x = hit.x; ghostPos.y = hit.y; ghostPos.z = hit.z;
+    ghostPos.visible = true;
+  } else {
+    ghostPos.visible = false;
+  }
+}
+
+// ── Input ────────────────────────────────────────────────────────────────────
+let camDist = 2.2, camTh = 0.9, camPh = 0.5;
+let tDist = camDist, tTh = camTh, tPh = camPh;
+let dragging = false, lastMouse = [0,0];
+let currentInvVP = null;
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  lastMouse = [e.clientX, e.clientY];
+  touchStartTime = performance.now();
+  touchStartPos = [e.clientX, e.clientY];
+});
+
+window.addEventListener('mousemove', e => {
+  updateGhost(e.clientX, e.clientY);
+  if (!dragging) return;
+  const dx = e.clientX - lastMouse[0];
+  const dy = e.clientY - lastMouse[1];
+  tPh -= dx * 0.005;
+  tTh = Math.max(0.1, Math.min(Math.PI - 0.1, tTh - dy * 0.005));
+  lastMouse = [e.clientX, e.clientY];
+});
+
+window.addEventListener('mouseup', e => {
+  if (!dragging) return;
+  dragging = false;
+  const dt = performance.now() - touchStartTime;
+  const dist = Math.sqrt(
+    (e.clientX - touchStartPos[0]) ** 2 + (e.clientY - touchStartPos[1]) ** 2
+  );
+  if (dt < 250 && dist < 15 && (gameState === 'PLAYING' || gameState === 'SANDBOX')) {
+    placeFood(e.clientX, e.clientY);
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  tDist = Math.max(0.8, Math.min(5, tDist + e.deltaY * 0.002));
+}, {passive: false});
+
+// Touch
+let lastTouch = null;
+let pinchDist0 = 0;
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length === 1) {
+    dragging = true;
+    lastTouch = [e.touches[0].clientX, e.touches[0].clientY];
+    touchStartTime = performance.now();
+    touchStartPos = [e.touches[0].clientX, e.touches[0].clientY];
+  } else if (e.touches.length === 2) {
+    dragging = false;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchDist0 = Math.sqrt(dx*dx + dy*dy);
+  }
+}, {passive: false});
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && lastTouch) {
+    const dx = e.touches[0].clientX - lastTouch[0];
+    const dy = e.touches[0].clientY - lastTouch[1];
+    tPh -= dx * 0.005;
+    tTh = Math.max(0.1, Math.min(Math.PI - 0.1, tTh - dy * 0.005));
+    lastTouch = [e.touches[0].clientX, e.touches[0].clientY];
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const d = Math.sqrt(dx*dx + dy*dy);
+    if (pinchDist0 > 0) {
+      tDist = Math.max(0.8, Math.min(5, tDist * (pinchDist0 / d)));
+      pinchDist0 = d;
+    }
+  }
+}, {passive: false});
+
+canvas.addEventListener('touchend', e => {
+  if (e.touches.length === 0 && lastTouch) {
+    const dt = performance.now() - touchStartTime;
+    const dist = Math.sqrt(
+      (lastTouch[0] - touchStartPos[0]) ** 2 + (lastTouch[1] - touchStartPos[1]) ** 2
+    );
+    if (dt < 250 && dist < 15 && (gameState === 'PLAYING' || gameState === 'SANDBOX')) {
+      placeFood(touchStartPos[0], touchStartPos[1]);
+    }
+    dragging = false;
+    lastTouch = null;
+  }
+});
+
+// ── Simulation ───────────────────────────────────────────────────────────────
+function simulate() {
+  const sa = P.sensorAngle * Math.PI / 180;
+  const sd = P.sensorDist;
+  const rs = P.rotSpeed * Math.PI / 180;
+  const ms = P.moveSpeed;
+  const dep = P.deposit;
+
+  for (let i = 0; i < numAgents; i++) {
+    const o = i * 6;
+    let px = agentPool[o], py = agentPool[o+1], pz = agentPool[o+2];
+    let dx = agentPool[o+3], dy = agentPool[o+4], dz = agentPool[o+5];
+
+    let dl = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    if (dl < 0.001) { dx = 0; dy = 0; dz = 1; dl = 1; }
+    dx /= dl; dy /= dl; dz /= dl;
+
+    let ux, uy, uz;
+    if (Math.abs(dy) < 0.9) { ux = 0; uy = 1; uz = 0; }
+    else { ux = 1; uy = 0; uz = 0; }
+    let rx = dy * uz - dz * uy;
+    let ry = dz * ux - dx * uz;
+    let rz = dx * uy - dy * ux;
+    let rl = Math.sqrt(rx*rx + ry*ry + rz*rz);
+    if (rl < 0.001) { rx = 1; ry = 0; rz = 0; rl = 1; }
+    rx /= rl; ry /= rl; rz /= rl;
+    ux = ry * dz - rz * dy;
+    uy = rz * dx - rx * dz;
+    uz = rx * dy - ry * dx;
+
+    const cs = Math.cos(sa), ss = Math.sin(sa);
+    const vx = px * V, vy = py * V, vz = pz * V;
+    const cVal = sampleVol(vx + dx * sd, vy + dy * sd, vz + dz * sd);
+    const s1x = dx*cs+rx*ss, s1y = dy*cs+ry*ss, s1z = dz*cs+rz*ss;
+    const s2x = dx*cs-rx*ss, s2y = dy*cs-ry*ss, s2z = dz*cs-rz*ss;
+    const s3x = dx*cs+ux*ss, s3y = dy*cs+uy*ss, s3z = dz*cs+uz*ss;
+    const s4x = dx*cs-ux*ss, s4y = dy*cs-uy*ss, s4z = dz*cs-uz*ss;
+    const v1 = sampleVol(vx+s1x*sd, vy+s1y*sd, vz+s1z*sd);
+    const v2 = sampleVol(vx+s2x*sd, vy+s2y*sd, vz+s2z*sd);
+    const v3 = sampleVol(vx+s3x*sd, vy+s3y*sd, vz+s3z*sd);
+    const v4 = sampleVol(vx+s4x*sd, vy+s4y*sd, vz+s4z*sd);
+
+    let best = cVal, bestIdx = 0;
+    if (v1 > best) { best = v1; bestIdx = 1; }
+    if (v2 > best) { best = v2; bestIdx = 2; }
+    if (v3 > best) { best = v3; bestIdx = 3; }
+    if (v4 > best) { best = v4; bestIdx = 4; }
+
+    if (bestIdx === 0) {
+      const rAng = (Math.random() - 0.5) * rs * 0.3;
+      if (Math.random() > 0.5) { dx += rx*Math.sin(rAng); dy += ry*Math.sin(rAng); dz += rz*Math.sin(rAng); }
+      else { dx += ux*Math.sin(rAng); dy += uy*Math.sin(rAng); dz += uz*Math.sin(rAng); }
+    } else {
+      const blend = rs * 0.15;
+      if (bestIdx===1) { dx+=rx*blend; dy+=ry*blend; dz+=rz*blend; }
+      else if (bestIdx===2) { dx-=rx*blend; dy-=ry*blend; dz-=rz*blend; }
+      else if (bestIdx===3) { dx+=ux*blend; dy+=uy*blend; dz+=uz*blend; }
+      else { dx-=ux*blend; dy-=uy*blend; dz-=uz*blend; }
+    }
+
+    dl = Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if (dl > 0.001) { dx/=dl; dy/=dl; dz/=dl; }
+
+    const step = ms / V;
+    px += dx * step; py += dy * step; pz += dz * step;
+
+    // Reflect off walls
+    if (px < 0) { px = -px; dx = Math.abs(dx); }
+    if (px > 1) { px = 2 - px; dx = -Math.abs(dx); }
+    if (py < 0) { py = -py; dy = Math.abs(dy); }
+    if (py > 1) { py = 2 - py; dy = -Math.abs(dy); }
+    if (pz < 0) { pz = -pz; dz = Math.abs(dz); }
+    if (pz > 1) { pz = 2 - pz; dz = -Math.abs(dz); }
+
+    px = Math.max(0, Math.min(0.999, px));
+    py = Math.max(0, Math.min(0.999, py));
+    pz = Math.max(0, Math.min(0.999, pz));
+
+    const vi = vIdx(Math.floor(px * V), Math.floor(py * V), Math.floor(pz * V));
+    volume[vi] += dep;
+
+    agentPool[o]=px; agentPool[o+1]=py; agentPool[o+2]=pz;
+    agentPool[o+3]=dx; agentPool[o+4]=dy; agentPool[o+5]=dz;
+  }
+
+  // Inject food pheromone
+  for (let f = 0; f < foodSources.length; f++) {
+    const food = foodSources[f];
+    if (food.remaining <= 0) continue;
+    const fx = Math.floor(food.x * V);
+    const fy = Math.floor(food.y * V);
+    const fz = Math.floor(food.z * V);
+    const fr = Math.ceil(food.radius * V);
+    for (let dz = -fr; dz <= fr; dz++) {
+      for (let dy = -fr; dy <= fr; dy++) {
+        for (let dx = -fr; dx <= fr; dx++) {
+          const dist = Math.sqrt(dx*dx+dy*dy+dz*dz) / fr;
+          if (dist > 1) continue;
+          const val = food.strength * food.remaining * (1 - dist * dist) * 2.0;
+          const ix = fx+dx, iy = fy+dy, iz = fz+dz;
+          if (ix>=0&&ix<V&&iy>=0&&iy<V&&iz>=0&&iz<V) {
+            volume[ix + iy*V + iz*V*V] += val;
+          }
+        }
+      }
+    }
+    // Deplete food based on nearby agent density
+    const vi = vIdx(fx, fy, fz);
+    const density = volume[vi];
+    food.remaining -= density * 0.0001;
+    if (food.remaining < 0) food.remaining = 0;
+  }
+
+  // Diffuse + decay
+  const decay = P.decay;
+  const next = new Float32Array(V3);
+  for (let z = 0; z < V; z++) {
+    for (let y = 0; y < V; y++) {
+      for (let x = 0; x < V; x++) {
+        const idx = x + y*V + z*V*V;
+        const c = volume[idx];
+        let nSum = 0, nCnt = 0;
+        if (x>0) { nSum+=volume[idx-1]; nCnt++; }
+        if (x<V-1) { nSum+=volume[idx+1]; nCnt++; }
+        if (y>0) { nSum+=volume[idx-V]; nCnt++; }
+        if (y<V-1) { nSum+=volume[idx+V]; nCnt++; }
+        if (z>0) { nSum+=volume[idx-V*V]; nCnt++; }
+        if (z<V-1) { nSum+=volume[idx+V*V]; nCnt++; }
+        const blurred = c * 0.85 + (nSum/nCnt) * 0.15;
+
+        // Apply obstacle high-decay zones
+        let localDecay = decay;
+        for (let oi = 0; oi < obstacleZones.length; oi++) {
+          const ob = obstacleZones[oi];
+          const dx = x/V - ob.x, dy = y/V - ob.y, dz = z/V - ob.z;
+          const d = Math.sqrt(dx*dx+dy*dy+dz*dz);
+          if (d < ob.radius) {
+            localDecay *= ob.decayMult;
+          }
+        }
+
+        next[idx] = Math.min(blurred * localDecay, 20.0);
+      }
+    }
+  }
+  volume = next;
+}
+
+// ── Connection Detection ─────────────────────────────────────────────────────
+function checkConnections() {
+  if (!currentLevel) return;
+  const thresh = currentLevel.connectionThreshold || 0.1;
+  const samples = 12;
+
+  // Reset
+  targetNodes.forEach(n => n.connected = false);
+
+  // Use union-find to determine connected components
+  const parent = targetNodes.map((_, i) => i);
+  function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+  function union(a, b) { parent[find(a)] = find(b); }
+
+  for (let ci = 0; ci < connections.length; ci++) {
+    const conn = connections[ci];
+    const na = targetNodes[conn.a], nb = targetNodes[conn.b];
+    let avg = 0;
+    for (let s = 0; s <= samples; s++) {
+      const t = s / samples;
+      const sx = na.x + (nb.x - na.x) * t;
+      const sy = na.y + (nb.y - na.y) * t;
+      const sz = na.z + (nb.z - na.z) * t;
+      avg += sampleVol(sx * V, sy * V, sz * V);
+    }
+    avg /= (samples + 1);
+    conn.connected = avg > thresh;
+    if (conn.connected) union(conn.a, conn.b);
+  }
+
+  // A node is connected if all nodes share the same root
+  const root0 = find(0);
+  const allConnected = targetNodes.every((_, i) => find(i) === root0);
+
+  if (allConnected) {
+    targetNodes.forEach(n => n.connected = true);
+  } else {
+    // Mark nodes as connected if they're in a component with at least one other node
+    for (let i = 0; i < targetNodes.length; i++) {
+      let hasPartner = false;
+      for (let j = 0; j < targetNodes.length; j++) {
+        if (i !== j && find(i) === find(j)) { hasPartner = true; break; }
+      }
+      targetNodes[i].connected = hasPartner;
+    }
+  }
+
+  updateNodeUniforms();
+  updateHUD();
+
+  if (allConnected && gameState === 'PLAYING') {
+    triggerSuccess();
+  }
+}
+
+// ── WebGL2 Shaders & Setup ───────────────────────────────────────────────────
+function mkShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw 0; }
+  return s;
+}
+function mkProg(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, mkShader(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mkShader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(p)); throw 0; }
+  return p;
+}
+
+const VERT = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0, 1); }`;
+
+const FRAG = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+
+uniform sampler3D u_vol;
+uniform mat4 u_invVP;
+uniform vec3 u_cam;
+uniform float u_steps;
+uniform float u_bright;
+uniform float u_time;
+
+uniform vec4 u_nodes[8];
+uniform vec4 u_food[12];
+uniform vec4 u_ghost;
+uniform int u_nodeCount;
+uniform int u_foodCount;
+
+in vec2 v_uv;
+out vec4 frag;
+
+vec3 colorRamp(float t) {
+  vec3 dark  = vec3(0.141, 0.071, 0.0);
+  vec3 amber = vec3(0.867, 0.757, 0.396);
+  vec3 gold  = vec3(1.0, 0.914, 0.639);
+  vec3 hot   = vec3(1.0, 0.98, 0.95);
+  if (t < 0.3) return mix(dark, amber, t / 0.3);
+  if (t < 0.65) return mix(amber, gold, (t - 0.3) / 0.35);
+  return mix(gold, hot, min((t - 0.65) / 0.35, 1.0));
+}
+
+vec2 boxHit(vec3 ro, vec3 rd) {
+  vec3 t0 = -ro / rd, t1 = (vec3(1) - ro) / rd;
+  vec3 mn = min(t0, t1), mx = max(t0, t1);
+  return vec2(max(max(mn.x, mn.y), mn.z), min(min(mx.x, mx.y), mx.z));
+}
+
+void main() {
+  vec2 ndc = v_uv * 2.0 - 1.0;
+  vec4 wn = u_invVP * vec4(ndc, -1, 1);
+  vec4 wf = u_invVP * vec4(ndc,  1, 1);
+  vec3 ro = u_cam;
+  vec3 rd = normalize(wf.xyz / wf.w - wn.xyz / wn.w);
+
+  vec2 t = boxHit(ro, rd);
+  bool hitBox = t.x <= t.y && t.y >= 0.0;
+  if (hitBox) t.x = max(t.x, 0.0);
+
+  float dt = hitBox ? (t.y - t.x) / u_steps : 0.0;
+  vec3 acc = vec3(0);
+  float T = 1.0;
+
+  for (float i = 0.0; i < 192.0; i++) {
+    if (!hitBox || i >= u_steps || T < 0.01) break;
+    vec3 p = ro + rd * (t.x + (i + 0.5) * dt);
+    float raw = texture(u_vol, p).r;
+    float d = raw * u_bright * 0.05;
+
+    // Target node glow
+    for (int n = 0; n < 8; n++) {
+      if (n >= u_nodeCount) break;
+      vec3 np = u_nodes[n].xyz;
+      float connected = u_nodes[n].w;
+      float dist = length(p - np);
+      float nodeR = 0.035;
+      if (dist < nodeR) {
+        float glow = (1.0 - dist / nodeR);
+        glow = glow * glow * 3.0;
+        float pulse = 0.8 + 0.2 * sin(u_time * 3.0 + float(n) * 1.5);
+        vec3 nodeCol = connected > 0.5
+          ? vec3(0.2, 0.9, 0.3) * pulse
+          : vec3(0.9, 0.7, 0.2) * pulse;
+        acc += nodeCol * glow * T * dt * 60.0;
+        T *= exp(-glow * dt * 40.0);
+      }
+      // Outer halo
+      if (dist < 0.08) {
+        float halo = exp(-dist * 25.0) * 0.3;
+        float pulse = 0.7 + 0.3 * sin(u_time * 2.0 + float(n));
+        vec3 haloCol = connected > 0.5
+          ? vec3(0.15, 0.6, 0.2)
+          : vec3(0.6, 0.45, 0.1);
+        acc += haloCol * halo * T * pulse * dt * 20.0;
+      }
+    }
+
+    // Food source glow
+    for (int f = 0; f < 12; f++) {
+      if (f >= u_foodCount) break;
+      if (u_food[f].w <= 0.0) continue;
+      float dist = length(p - u_food[f].xyz);
+      if (dist < 0.05) {
+        float glow = (1.0 - dist / 0.05);
+        glow = glow * glow * u_food[f].w;
+        vec3 foodCol = vec3(0.9, 0.35, 0.1);
+        acc += foodCol * glow * T * dt * 30.0;
+        T *= exp(-glow * dt * 15.0);
+      }
+    }
+
+    // Ghost indicator
+    if (u_ghost.w > 0.5) {
+      float dist = length(p - u_ghost.xyz);
+      if (dist < 0.04) {
+        float glow = (1.0 - dist / 0.04) * 0.4;
+        float pulse = 0.6 + 0.4 * sin(u_time * 5.0);
+        acc += vec3(0.5, 0.3, 0.1) * glow * pulse * T * dt * 20.0;
+      }
+    }
+
+    // Volume emission
+    vec3 emit = colorRamp(clamp(d, 0.0, 1.0)) * d * dt * 40.0;
+    float absorb = d * dt * 25.0;
+    acc += emit * T;
+    T *= exp(-absorb);
+  }
+
+  // Also render nodes/food outside box for visibility
+  // (they're inside the unit cube so the box march covers them)
+
+  vec3 bg = vec3(0.039, 0.024, 0.0);
+  vec3 c = acc + bg * T;
+  c = 1.0 - exp(-c * 1.5);
+
+  frag = vec4(c, 1);
+}`;
+
+const prog = mkProg(VERT, FRAG);
+const u = {};
+['u_vol','u_invVP','u_cam','u_steps','u_bright','u_time',
+ 'u_ghost','u_nodeCount','u_foodCount'].forEach(n => u[n] = gl.getUniformLocation(prog, n));
+
+// Node and food uniform locations
+const uNodes = [];
+const uFood = [];
+for (let i = 0; i < 8; i++) uNodes.push(gl.getUniformLocation(prog, `u_nodes[${i}]`));
+for (let i = 0; i < 12; i++) uFood.push(gl.getUniformLocation(prog, `u_food[${i}]`));
+
+function updateNodeUniforms() {
+  gl.useProgram(prog);
+  gl.uniform1i(u.u_nodeCount, targetNodes.length);
+  for (let i = 0; i < 8; i++) {
+    if (i < targetNodes.length) {
+      const n = targetNodes[i];
+      gl.uniform4f(uNodes[i], n.x, n.y, n.z, n.connected ? 1.0 : 0.0);
+    } else {
+      gl.uniform4f(uNodes[i], 0,0,0,0);
+    }
+  }
+}
+
+function updateFoodUniforms() {
+  gl.useProgram(prog);
+  gl.uniform1i(u.u_foodCount, foodSources.length);
+  for (let i = 0; i < 12; i++) {
+    if (i < foodSources.length) {
+      const f = foodSources[i];
+      gl.uniform4f(uFood[i], f.x, f.y, f.z, f.remaining);
+    } else {
+      gl.uniform4f(uFood[i], 0,0,0,0);
+    }
+  }
+}
+
+// Quad
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const qBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, qBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+// 3D Texture
+const volTex = gl.createTexture();
+const hasFloatLinear = gl.getExtension('OES_texture_float_linear');
+gl.bindTexture(gl.TEXTURE_3D, volTex);
+gl.texImage3D(gl.TEXTURE_3D, 0, gl.R32F, V, V, V, 0, gl.RED, gl.FLOAT, null);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, hasFloatLinear ? gl.LINEAR : gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, hasFloatLinear ? gl.LINEAR : gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+
+// ── Camera Helpers ───────────────────────────────────────────────────────────
+function camPos() {
+  return [
+    0.5 + camDist * Math.sin(camTh) * Math.cos(camPh),
+    0.5 + camDist * Math.cos(camTh),
+    0.5 + camDist * Math.sin(camTh) * Math.sin(camPh)
+  ];
+}
+
+const sub3 = (a,b) => [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const dot3 = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross3 = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm3 = v => { const l=Math.sqrt(dot3(v,v)); return l>0?[v[0]/l,v[1]/l,v[2]/l]:[0,0,1]; };
+
+function perspective(fov, asp, n, f) {
+  const t=1/Math.tan(fov/2), nf=1/(n-f);
+  return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+}
+function lookAt(e, c, up) {
+  const z=norm3(sub3(e,c)), x=norm3(cross3(up,z)), y=cross3(z,x);
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot3(x,e),-dot3(y,e),-dot3(z,e),1]);
+}
+function mul4(a,b) {
+  const r=new Float32Array(16);
+  for(let i=0;i<4;i++) for(let j=0;j<4;j++) for(let k=0;k<4;k++) r[j*4+i]+=a[k*4+i]*b[j*4+k];
+  return r;
+}
+function inv4(m) {
+  const v=new Float32Array(16);
+  v[0]=m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+  v[4]=-m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+  v[8]=m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+  v[12]=-m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+  v[1]=-m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+  v[5]=m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+  v[9]=-m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+  v[13]=m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+  v[2]=m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+  v[6]=-m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+  v[10]=m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+  v[14]=-m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+  v[3]=-m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+  v[7]=m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+  v[11]=-m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+  v[15]=m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+  const d=m[0]*v[0]+m[1]*v[4]+m[2]*v[8]+m[3]*v[12];
+  if(Math.abs(d)<1e-10) return new Float32Array(16);
+  for(let i=0;i<16;i++) v[i]/=d;
+  return v;
+}
+
+// ── Resize ───────────────────────────────────────────────────────────────────
+function resize() {
+  const dpr = Math.min(devicePixelRatio, 1.5);
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+}
+addEventListener('resize', resize);
+resize();
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+resetForMenu();
+
+// ── Render Loop ──────────────────────────────────────────────────────────────
+let frameCount = 0, fpsTime = performance.now();
+let connectionCheckTimer = 0;
+const startTime = performance.now();
+
+function frame() {
+  requestAnimationFrame(frame);
+
+  const now = performance.now();
+  const gameTime = (now - startTime) / 1000;
+
+  // Smooth camera
+  camDist += (tDist - camDist) * 0.08;
+  camTh += (tTh - camTh) * 0.08;
+  camPh += (tPh - camPh) * 0.08;
+  if (autoOrbit || (!dragging && (gameState === 'MENU' || gameState === 'LEVEL_SELECT' || gameState === 'SUCCESS' || gameState === 'FAIL'))) {
+    tPh += 0.002;
+  }
+
+  // Timer
+  if (gameState === 'PLAYING' && !paused && timerRemaining > 0) {
+    timerRemaining = currentLevel.timeLimit - (now - timerStart) / 1000;
+    if (timerRemaining <= 0) {
+      timerRemaining = 0;
+      document.getElementById('hud-timer').textContent = '0';
+      triggerFail();
+      return;
+    }
+    document.getElementById('hud-timer').textContent = Math.ceil(timerRemaining);
+  }
+
+  // Simulate
+  if (!paused) {
+    simulate();
+
+    // Check connections periodically (after grace period and at least 1 food placed)
+    if (gameState === 'PLAYING') {
+      if (connectionGraceFrames > 0) {
+        connectionGraceFrames--;
+      } else if (foodPlacedCount > 0) {
+        connectionCheckTimer++;
+        if (connectionCheckTimer > 15) {
+          connectionCheckTimer = 0;
+          checkConnections();
+        }
+      }
+    }
+  }
+
+  // Update food uniforms (remaining changes each frame)
+  if (foodSources.length > 0) updateFoodUniforms();
+
+  // Upload volume
+  gl.bindTexture(gl.TEXTURE_3D, volTex);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, V, V, V, gl.RED, gl.FLOAT, volume);
+
+  // Render
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_3D, volTex);
+  gl.uniform1i(u.u_vol, 0);
+
+  const cp = camPos();
+  const vp = mul4(perspective(Math.PI/4, canvas.width/canvas.height, 0.01, 20), lookAt(cp, [.5,.5,.5], [0,1,0]));
+  currentInvVP = inv4(vp);
+  gl.uniformMatrix4fv(u.u_invVP, false, currentInvVP);
+  gl.uniform3fv(u.u_cam, cp);
+  gl.uniform1f(u.u_steps, P.raySteps);
+  gl.uniform1f(u.u_bright, P.brightness);
+  gl.uniform1f(u.u_time, gameTime);
+
+  // Ghost
+  if (ghostPos.visible) {
+    gl.uniform4f(u.u_ghost, ghostPos.x, ghostPos.y, ghostPos.z, 1.0);
+  } else {
+    gl.uniform4f(u.u_ghost, 0, 0, 0, 0);
+  }
+
+  gl.bindVertexArray(vao);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+frame();
+</script>
+</body>
+</html>

@@ -38,11 +38,14 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
 .control-group { margin-bottom: 10px; }
 .control-group label {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   margin-bottom: 3px;
   color: #DDC165;
   opacity: 0.8;
+  gap: 4px;
 }
+.control-group label span.val { margin-left: auto; }
 .control-group label span.val { color: #FFE9A3; font-weight: 600; }
 input[type="range"] {
   width: 100%;
@@ -79,10 +82,27 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
   transition: all 0.15s;
 }
-#presets button:hover, #presets button.active {
+#presets button:hover, #presets button.active,
+#palettes button:hover, #palettes button.active {
   background: rgba(221, 193, 101, 0.25);
   border-color: #DDC165;
   color: #FFE9A3;
+}
+#palettes button {
+  padding: 4px 8px;
+  background: rgba(221, 193, 101, 0.1);
+  border: 1px solid rgba(221, 193, 101, 0.25);
+  border-radius: 4px;
+  color: #DDC165;
+  font-size: 10px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+#exportBtn:hover {
+  background: rgba(221, 193, 101, 0.25) !important;
+  border-color: #DDC165 !important;
+  color: #FFE9A3 !important;
 }
 
 #stats {
@@ -108,6 +128,339 @@ input[type="range"]::-webkit-slider-thumb {
   pointer-events: none;
   transition: opacity 2s;
 }
+
+/* ─── Help Button ─────────────────────────────────────────── */
+#help-btn {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(18, 10, 2, 0.92);
+  border: 1px solid rgba(221, 193, 101, 0.3);
+  color: #DDC165;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 20;
+  backdrop-filter: blur(12px);
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+#help-btn:hover {
+  border-color: #DDC165;
+  color: #FFE9A3;
+  background: rgba(36, 18, 0, 0.95);
+  transform: scale(1.08);
+}
+
+/* ─── Help Overlay ────────────────────────────────────────── */
+#help-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 6, 0, 0.88);
+  backdrop-filter: blur(8px);
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 40px 16px;
+}
+#help-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+#help-content {
+  max-width: 600px;
+  width: 100%;
+  background: rgba(18, 10, 2, 0.96);
+  border: 1px solid rgba(221, 193, 101, 0.2);
+  border-radius: 10px;
+  padding: 28px 32px 32px;
+  color: #DDC165;
+  font-size: 12px;
+  line-height: 1.6;
+  position: relative;
+}
+#help-content h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #FFE9A3;
+  margin: 0 0 16px;
+  letter-spacing: 0.5px;
+}
+#help-content h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: #E5591C;
+  margin: 20px 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+#help-content h3:first-of-type { margin-top: 0; }
+#help-content p {
+  margin: 0 0 8px;
+  opacity: 0.85;
+}
+#help-content ul {
+  margin: 0 0 8px;
+  padding-left: 16px;
+  list-style: none;
+}
+#help-content ul li {
+  position: relative;
+  padding-left: 0;
+  margin-bottom: 5px;
+  opacity: 0.85;
+}
+#help-content ul li::before {
+  content: '·';
+  position: absolute;
+  left: -12px;
+  color: #E5591C;
+  font-weight: 700;
+}
+#help-content strong { color: #FFE9A3; font-weight: 600; }
+#help-content kbd {
+  display: inline-block;
+  background: rgba(221, 193, 101, 0.12);
+  border: 1px solid rgba(221, 193, 101, 0.25);
+  border-radius: 3px;
+  padding: 0 5px;
+  font-family: inherit;
+  font-size: 10px;
+  color: #FFE9A3;
+  line-height: 1.7;
+}
+#help-content .color-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 8px 0 4px;
+  height: 14px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#help-content .color-legend span {
+  flex: 1;
+  height: 100%;
+}
+#help-content .color-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  opacity: 0.5;
+  margin-bottom: 8px;
+}
+#help-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  background: none;
+  border: none;
+  color: rgba(221, 193, 101, 0.4);
+  font-size: 18px;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1;
+  padding: 4px;
+  transition: color 0.15s;
+}
+#help-close:hover { color: #FFE9A3; }
+
+/* ─── Inline Tooltips ─────────────────────────────────────── */
+.info-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(221, 193, 101, 0.25);
+  font-size: 8px;
+  color: rgba(221, 193, 101, 0.5);
+  cursor: help;
+  position: relative;
+  flex-shrink: 0;
+  margin-left: 4px;
+  transition: all 0.15s;
+  line-height: 1;
+}
+.info-icon:hover {
+  border-color: #DDC165;
+  color: #DDC165;
+}
+.info-icon .tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: -8px;
+  width: 200px;
+  background: rgba(10, 6, 0, 0.96);
+  border: 1px solid rgba(221, 193, 101, 0.25);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 10px;
+  font-weight: 400;
+  color: #DDC165;
+  line-height: 1.5;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  z-index: 30;
+  white-space: normal;
+}
+.info-icon .tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 12px;
+  border: 5px solid transparent;
+  border-top-color: rgba(221, 193, 101, 0.25);
+}
+.info-icon:hover .tooltip,
+.info-icon.active .tooltip {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ─── Mobile Panel Toggle Button ─────────────────────────── */
+#mobile-panel-toggle {
+  display: none;
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(18, 10, 2, 0.92);
+  border: 1px solid rgba(221, 193, 101, 0.3);
+  color: #DDC165;
+  font-size: 18px;
+  cursor: pointer;
+  z-index: 25;
+  backdrop-filter: blur(12px);
+  transition: all 0.2s;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+#mobile-panel-toggle:active {
+  background: rgba(36, 18, 0, 0.95);
+  border-color: #DDC165;
+}
+
+/* ─── Mobile Panel Backdrop ──────────────────────────────── */
+#panel-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 6, 0, 0.6);
+  z-index: 9;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+#panel-backdrop.visible {
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  #help-content { padding: 20px 18px 24px; }
+  .info-icon .tooltip {
+    position: fixed;
+    bottom: auto;
+    top: auto;
+    right: 16px;
+    left: 16px;
+    width: auto;
+    bottom: 70px;
+  }
+  .info-icon .tooltip::after { display: none; }
+
+  /* Mobile panel toggle visible */
+  #mobile-panel-toggle {
+    display: flex;
+  }
+
+  /* Panel as slide-in overlay */
+  #controls {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 280px;
+    max-width: 85vw;
+    max-height: none;
+    border-radius: 0;
+    border: none;
+    border-left: 1px solid rgba(221, 193, 101, 0.15);
+    padding: 56px 16px 16px;
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    opacity: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 15;
+  }
+  #controls.hidden {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(100%);
+  }
+  #controls.mobile-open {
+    transform: translateX(0);
+  }
+
+  /* Backdrop visible when panel open */
+  #panel-backdrop {
+    display: block;
+  }
+
+  /* Larger touch targets */
+  input[type="range"] {
+    height: 8px;
+    padding: 18px 0;
+    margin: -18px 0;
+    background-clip: content-box;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  #presets button, #palettes button {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  #exportBtn {
+    padding: 12px !important;
+    font-size: 13px !important;
+  }
+  .info-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+  }
+
+  /* Mobile hint bar */
+  #hint {
+    font-size: 11px;
+    opacity: 0.3 !important;
+    transition: none;
+    padding: 0 12px;
+    text-align: center;
+  }
+}
 </style>
 </head>
 <body>
@@ -116,7 +469,11 @@ input[type="range"]::-webkit-slider-thumb {
 <div id="stats">
   <div id="fps">60 fps</div>
   <div id="agentCount">0 agents</div>
+  <div id="subtitle" style="margin-top:4px;font-size:9px;opacity:0.4;color:#DDC165;">Slime mold transport network simulation</div>
 </div>
+
+<button id="mobile-panel-toggle" aria-label="Toggle controls">&#9881;</button>
+<div id="panel-backdrop"></div>
 
 <div id="controls">
   <h2>PHYSARUM</h2>
@@ -127,6 +484,20 @@ input[type="range"]::-webkit-slider-thumb {
     <button data-preset="sparse">Sparse</button>
     <button data-preset="pulsating">Pulsating</button>
     <button data-preset="spiral">Spiral</button>
+    <button data-preset="tendrils">Tendrils</button>
+    <button data-preset="network">Network</button>
+    <button data-preset="maze">Maze</button>
+  </div>
+
+  <div style="margin-bottom:10px;">
+    <label style="display:block;margin-bottom:4px;color:#DDC165;opacity:0.8;font-size:11px;">Palette</label>
+    <div id="palettes" style="display:flex;flex-wrap:wrap;gap:4px;">
+      <button data-palette="0" class="active">FunForrest</button>
+      <button data-palette="1">Bio</button>
+      <button data-palette="2">Ember</button>
+      <button data-palette="3">Ocean</button>
+      <button data-palette="4">Mono</button>
+    </div>
   </div>
 
   <div class="control-group">
@@ -161,10 +532,303 @@ input[type="range"]::-webkit-slider-thumb {
     <label>Diffusion <span class="val" id="vDiffusion">1.0</span></label>
     <input type="range" id="pDiffusion" min="0" max="1" step="0.01" value="1">
   </div>
+
+  <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(221,193,101,0.1);">
+    <button id="exportBtn" style="width:100%;padding:6px;background:rgba(221,193,101,0.1);border:1px solid rgba(221,193,101,0.25);border-radius:4px;color:#DDC165;font-family:inherit;font-size:10px;cursor:pointer;transition:all 0.15s;letter-spacing:0.5px;">SAVE PNG</button>
+  </div>
 </div>
 
 <div id="hint">Click to spawn agents · Shift+click for food source · H to toggle controls</div>
+<div id="hint-mobile" style="display:none;position:fixed;bottom:16px;left:50%;transform:translateX(-50%);color:rgba(221,193,101,0.3);font-family:inherit;font-size:11px;z-index:10;pointer-events:none;text-align:center;padding:0 12px;">Tap to spawn · Long-press for food · &#9881; for controls</div>
+
+<button id="help-btn" aria-label="Help" title="Help (?)">?</button>
+
+<div id="help-overlay">
+  <div id="help-content">
+    <button id="help-close" aria-label="Close help">&times;</button>
+    <h2>PHYSARUM</h2>
+
+    <h3>What am I looking at?</h3>
+    <p><strong>Physarum polycephalum</strong> is a real organism — a slime mold that builds efficient transport networks without any central brain.</p>
+    <p>This simulation models <strong>500,000 virtual agents</strong> following simple rules inspired by Jeff Jones' 2010 research. Each agent senses pheromone trails ahead of it, turns toward stronger trails, and deposits its own pheromone as it moves.</p>
+    <p>The result: emergent network structures that look strikingly biological — no central planning, just local rules.</p>
+
+    <h3>How to interact</h3>
+    <ul>
+      <li><strong>Click / Tap</strong> anywhere to spawn a cluster of agents</li>
+      <li><strong>Shift+click</strong> (desktop) or <strong>long-press</strong> (mobile) to place a food source</li>
+      <li><kbd>H</kbd> to show/hide controls (desktop) · <strong>&#9881;</strong> button on mobile</li>
+      <li><kbd>?</kbd> to toggle this help overlay</li>
+      <li>Presets in the control panel to explore different behaviors</li>
+    </ul>
+
+    <h3>What the controls do</h3>
+    <ul>
+      <li><strong>Agents</strong> — How many particles are simulating. More = denser networks, slower performance.</li>
+      <li><strong>Sensor Angle</strong> — How wide each agent "looks." Narrow = focused highways, wide = diffuse webs.</li>
+      <li><strong>Sensor Distance</strong> — How far ahead agents sense. Long range = broader organization, short = tight clusters.</li>
+      <li><strong>Rotation Speed</strong> — How sharply agents turn toward pheromone. High = erratic, low = smooth curves.</li>
+      <li><strong>Move Speed</strong> — Agent velocity. Faster agents create longer, thinner trails.</li>
+      <li><strong>Deposit Amount</strong> — How much pheromone each agent leaves. More = brighter, stickier trails.</li>
+      <li><strong>Decay Rate</strong> — How fast trails fade. High values (0.99) = persistent memory, low (0.80) = fleeting.</li>
+      <li><strong>Diffusion</strong> — How much trails spread and blur. 0 = crisp lines, 1 = soft glow.</li>
+    </ul>
+
+    <h3>The presets</h3>
+    <ul>
+      <li><strong>Organic</strong> — Balanced settings producing natural web-like networks</li>
+      <li><strong>Dense Web</strong> — Tight clustering with persistent trails</li>
+      <li><strong>Sparse</strong> — Exploratory agents with fast-fading trails</li>
+      <li><strong>Pulsating</strong> — Wave-like dynamics from high rotation speed</li>
+      <li><strong>Spiral</strong> — Vortex patterns from low rotation speed</li>
+      <li><strong>Tendrils</strong> — Long, reaching filaments with far-sensing agents</li>
+      <li><strong>Network</strong> — Fast-moving agents forming dense highway systems</li>
+      <li><strong>Maze</strong> — Tight, labyrinthine patterns with persistent memory</li>
+    </ul>
+
+    <h3>Color palettes</h3>
+    <ul>
+      <li><strong>FunForrest</strong> — Gold and amber on dark brown (default)</li>
+      <li><strong>Bio</strong> — Bioluminescent cyan-green on deep ocean</li>
+      <li><strong>Ember</strong> — Hot coals: red to orange to yellow</li>
+      <li><strong>Ocean</strong> — Deep blue to teal to foam white</li>
+      <li><strong>Mono</strong> — Classic black and white</li>
+    </ul>
+
+    <h3>Color legend (FunForrest)</h3>
+    <div class="color-legend">
+      <span style="background:#241200"></span>
+      <span style="background:#5a3a10"></span>
+      <span style="background:#DDC165"></span>
+      <span style="background:#FFE9A3"></span>
+      <span style="background:#fffaf0"></span>
+    </div>
+    <div class="color-labels">
+      <span>No trail</span>
+      <span>Low</span>
+      <span>Moderate</span>
+      <span>High</span>
+      <span>Maximum</span>
+    </div>
+    <p style="margin-top:4px;opacity:0.6;font-size:10px;">Switch palettes in the control panel to explore other color schemes.</p>
+
+    <h3>Why it matters</h3>
+    <p>Real Physarum solves optimization problems — it has been shown to recreate the Tokyo rail network. This algorithm has applications in network design, routing, and understanding biological intelligence.</p>
+  </div>
+</div>
 
 <script src="physarum.js"></script>
+<script>
+// ─── Help System ──────────────────────────────────────────────
+(function() {
+  const overlay = document.getElementById('help-overlay');
+  const helpBtn = document.getElementById('help-btn');
+  const closeBtn = document.getElementById('help-close');
+
+  function toggleHelp() {
+    overlay.classList.toggle('visible');
+  }
+  function closeHelp() {
+    overlay.classList.remove('visible');
+  }
+
+  helpBtn.addEventListener('click', toggleHelp);
+  closeBtn.addEventListener('click', closeHelp);
+
+  // Close on clicking backdrop (outside content)
+  overlay.addEventListener('click', function(e) {
+    if (e.target === overlay) closeHelp();
+  });
+
+  // Keyboard: ? to toggle, Escape to close
+  window.addEventListener('keydown', function(e) {
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleHelp();
+    } else if (e.key === 'Escape') {
+      closeHelp();
+    }
+  });
+
+  // ─── Inline Tooltips ───────────────────────────────────────
+  var tooltips = {
+    pAgents:      'How many particles are simulating. More agents = denser networks but slower performance.',
+    pSensorAngle: 'How wide each agent "looks" for pheromone. Narrow = focused highways, wide = diffuse webs.',
+    pSensorDist:  'How far ahead agents sense trails. Long range = broader organization, short = tight clusters.',
+    pRotSpeed:    'How sharply agents turn toward pheromone. High = erratic paths, low = smooth curves.',
+    pMoveSpeed:   'Agent velocity. Faster agents create longer, thinner trails.',
+    pDeposit:     'How much pheromone each agent leaves behind. More = brighter, stickier trails.',
+    pDecay:       'How fast trails fade. High (0.99) = persistent memory, low (0.80) = fleeting.',
+    pDiffusion:   'How much trails spread and blur each frame. 0 = crisp lines, 1 = soft glow.'
+  };
+
+  Object.entries(tooltips).forEach(function([sliderId, text]) {
+    var slider = document.getElementById(sliderId);
+    if (!slider) return;
+    var label = slider.closest('.control-group').querySelector('label');
+    if (!label) return;
+
+    var icon = document.createElement('span');
+    icon.className = 'info-icon';
+    icon.innerHTML = 'i<span class="tooltip">' + text + '</span>';
+
+    var valSpan = label.querySelector('.val');
+    if (valSpan) {
+      label.insertBefore(icon, valSpan);
+    } else {
+      label.appendChild(icon);
+    }
+
+    icon.addEventListener('touchstart', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.querySelectorAll('.info-icon.active').forEach(function(el) {
+        if (el !== icon) el.classList.remove('active');
+      });
+      icon.classList.toggle('active');
+    });
+  });
+
+  document.addEventListener('touchstart', function(e) {
+    if (!e.target.closest('.info-icon')) {
+      document.querySelectorAll('.info-icon.active').forEach(function(el) {
+        el.classList.remove('active');
+      });
+    }
+  });
+
+  // ─── Mobile Panel Toggle ─────────────────────────────────────
+  var isMobile = function() { return window.innerWidth <= 640; };
+  var controls = document.getElementById('controls');
+  var toggleBtn = document.getElementById('mobile-panel-toggle');
+  var backdrop = document.getElementById('panel-backdrop');
+  var hintDesktop = document.getElementById('hint');
+  var hintMobile = document.getElementById('hint-mobile');
+
+  function openPanel() {
+    controls.classList.add('mobile-open');
+    controls.classList.remove('hidden');
+    backdrop.classList.add('visible');
+    toggleBtn.innerHTML = '&#10005;'; // × close icon
+  }
+
+  function closePanel() {
+    controls.classList.remove('mobile-open');
+    backdrop.classList.remove('visible');
+    toggleBtn.innerHTML = '&#9881;'; // ⚙ gear icon
+  }
+
+  function isPanelOpen() {
+    return controls.classList.contains('mobile-open');
+  }
+
+  toggleBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (isPanelOpen()) {
+      closePanel();
+    } else {
+      openPanel();
+    }
+  });
+
+  backdrop.addEventListener('click', function() {
+    closePanel();
+  });
+
+  // Swipe-down to dismiss panel on mobile
+  var touchStartY = 0;
+  controls.addEventListener('touchstart', function(e) {
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  controls.addEventListener('touchmove', function(e) {
+    // Only intercept if scrolled to top and swiping down
+    if (controls.scrollTop === 0) {
+      var deltaY = e.touches[0].clientY - touchStartY;
+      if (deltaY > 80) {
+        closePanel();
+      }
+    }
+  }, { passive: true });
+
+  // Manage mobile vs desktop state on resize
+  function handleResize() {
+    if (isMobile()) {
+      // Collapse panel by default on mobile, show mobile hint
+      if (!isPanelOpen()) {
+        controls.classList.add('hidden');
+      }
+      hintDesktop.style.display = 'none';
+      hintMobile.style.display = 'block';
+    } else {
+      // Desktop: restore normal panel, show desktop hint
+      controls.classList.remove('mobile-open', 'hidden');
+      backdrop.classList.remove('visible');
+      hintDesktop.style.display = '';
+      hintMobile.style.display = 'none';
+      toggleBtn.innerHTML = '&#9881;';
+    }
+  }
+
+  window.addEventListener('resize', handleResize);
+
+  // Initial setup
+  if (isMobile()) {
+    controls.classList.add('hidden');
+    hintDesktop.style.display = 'none';
+    hintMobile.style.display = 'block';
+  }
+
+  // ─── Mobile Touch Interactions (long-press = food) ───────────
+  var longPressTimer = null;
+  var longPressTriggered = false;
+  var canvas = document.getElementById('canvas');
+
+  canvas.addEventListener('touchstart', function(e) {
+    if (e.touches.length !== 1) return;
+    longPressTriggered = false;
+    var touch = e.touches[0];
+    longPressTimer = setTimeout(function() {
+      longPressTriggered = true;
+      // Dispatch a shift+mousedown to trigger food source
+      var rect = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new MouseEvent('mousedown', {
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        shiftKey: true,
+        bubbles: true
+      }));
+      // Release immediately
+      setTimeout(function() {
+        canvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      }, 100);
+    }, 500);
+  }, { passive: true });
+
+  canvas.addEventListener('touchend', function(e) {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+    if (longPressTriggered) {
+      // Already handled as long-press food source
+      longPressTriggered = false;
+      e.preventDefault();
+      return;
+    }
+    // Normal tap — dispatch click for agent spawn
+    // (browser handles this natively via click event, so nothing extra needed)
+  });
+
+  canvas.addEventListener('touchmove', function() {
+    // Cancel long-press if finger moves
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  }, { passive: true });
+
+})();
+</script>
 </body>
 </html>

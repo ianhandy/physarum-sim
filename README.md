@@ -21,7 +21,9 @@ Open in browser. Requires WebGL2 with float texture support (all modern browsers
 - **Click** — spawn agent cluster
 - **Shift+click** — add food source (high pheromone)
 - **H** — toggle control panel
-- **Presets** — Organic, Dense Web, Sparse, Pulsating, Spiral
+- **Presets** — Organic, Dense Web, Sparse, Pulsating, Spiral, Tendrils, Network, Maze
+- **Palettes** — FunForrest, Bioluminescence, Ember, Ocean, Monochrome
+- **Save PNG** — export current frame
 
 ## Architecture
 
@@ -31,4 +33,4 @@ All computation runs on the GPU via WebGL2:
 2. **Agent update** — fragment shader: sense pheromone at 3 points, rotate toward strongest, move forward.
 3. **Trail deposit** — agents rendered as GL_POINTS with additive blending onto trail map.
 4. **Diffusion + decay** — 3x3 mean blur + exponential decay on trail map (dual framebuffer ping-pong).
-5. **Display** — trail map rendered with FunForrest color ramp (dark → amber → gold → white hot) and bloom.
+5. **Display** — trail map rendered with selectable color ramp (5 palettes) and bloom.

@@ -154,28 +154,65 @@ void main() {
   fragColor = vec4(val, 0, 0, 1);
 }`;
 
-// Display: trail map → FunForrest color ramp with glow
+// Display: trail map → selectable color ramp with glow
 const DISPLAY_FRAG = `#version 300 es
 precision highp float;
 
 uniform sampler2D u_trail;
+uniform int u_palette;  // 0=FunForrest, 1=Bioluminescence, 2=Ember, 3=Ocean, 4=Monochrome
 in vec2 v_uv;
 out vec4 fragColor;
 
-vec3 colorRamp(float t) {
-  // FunForrest: dark (#241200) → amber (#DDC165) → gold (#FFE9A3) → white hot
-  vec3 dark   = vec3(0.141, 0.071, 0.0);
-  vec3 amber  = vec3(0.867, 0.757, 0.396);
-  vec3 gold   = vec3(1.0, 0.914, 0.639);
-  vec3 white  = vec3(1.0, 0.98, 0.95);
+vec3 colorRamp(float t, int palette) {
+  vec3 c0, c1, c2, c3;
+
+  if (palette == 1) {
+    // Bioluminescence: deep sea → cyan → green → bright aqua
+    c0 = vec3(0.0, 0.02, 0.06);
+    c1 = vec3(0.0, 0.35, 0.45);
+    c2 = vec3(0.1, 0.75, 0.55);
+    c3 = vec3(0.6, 1.0, 0.9);
+  } else if (palette == 2) {
+    // Ember: black → deep red → orange → bright yellow
+    c0 = vec3(0.06, 0.01, 0.0);
+    c1 = vec3(0.6, 0.1, 0.02);
+    c2 = vec3(0.95, 0.45, 0.05);
+    c3 = vec3(1.0, 0.95, 0.5);
+  } else if (palette == 3) {
+    // Ocean: abyss → deep blue → teal → foam white
+    c0 = vec3(0.0, 0.02, 0.05);
+    c1 = vec3(0.05, 0.15, 0.45);
+    c2 = vec3(0.1, 0.5, 0.65);
+    c3 = vec3(0.75, 0.95, 1.0);
+  } else if (palette == 4) {
+    // Monochrome: black → dark gray → light gray → white
+    c0 = vec3(0.03);
+    c1 = vec3(0.3);
+    c2 = vec3(0.65);
+    c3 = vec3(0.95);
+  } else {
+    // FunForrest: dark (#241200) → amber (#DDC165) → gold (#FFE9A3) → white hot
+    c0 = vec3(0.141, 0.071, 0.0);
+    c1 = vec3(0.867, 0.757, 0.396);
+    c2 = vec3(1.0, 0.914, 0.639);
+    c3 = vec3(1.0, 0.98, 0.95);
+  }
 
   if (t < 0.33) {
-    return mix(dark, amber, t / 0.33);
+    return mix(c0, c1, t / 0.33);
   } else if (t < 0.66) {
-    return mix(amber, gold, (t - 0.33) / 0.33);
+    return mix(c1, c2, (t - 0.33) / 0.33);
   } else {
-    return mix(gold, white, (t - 0.66) / 0.34);
+    return mix(c2, c3, (t - 0.66) / 0.34);
   }
+}
+
+vec3 bgColor(int palette) {
+  if (palette == 1) return vec3(0.0, 0.01, 0.03);
+  if (palette == 2) return vec3(0.03, 0.005, 0.0);
+  if (palette == 3) return vec3(0.0, 0.01, 0.025);
+  if (palette == 4) return vec3(0.015);
+  return vec3(0.141, 0.071, 0.0) * 0.3;
 }
 
 void main() {
@@ -184,7 +221,7 @@ void main() {
   // Tonemap — bring out low values, compress highs
   float t = 1.0 - exp(-val * 3.0);
 
-  vec3 col = colorRamp(t);
+  vec3 col = colorRamp(t, u_palette);
 
   // Subtle glow: sample neighbors for bloom approximation
   vec2 texel = 1.0 / vec2(textureSize(u_trail, 0));
@@ -195,12 +232,12 @@ void main() {
   bloom += texture(u_trail, v_uv + vec2(0,  2) * texel).r;
   bloom *= 0.25;
   float bloomT = 1.0 - exp(-bloom * 2.0);
-  vec3 bloomCol = colorRamp(bloomT) * 0.15;
+  vec3 bloomCol = colorRamp(bloomT, u_palette) * 0.15;
 
   col += bloomCol;
 
   // Background color
-  vec3 bg = vec3(0.141, 0.071, 0.0) * 0.3;
+  vec3 bg = bgColor(u_palette);
   col = mix(bg, col, smoothstep(0.0, 0.02, t));
 
   fragColor = vec4(col, 1.0);
@@ -249,6 +286,18 @@ const PRESETS = {
   spiral: {
     sensorAngle: 10, sensorDist: 16, rotSpeed: 20,
     moveSpeed: 1.0, deposit: 6, decay: 0.93, diffusion: 0.9
+  },
+  tendrils: {
+    sensorAngle: 12, sensorDist: 35, rotSpeed: 25,
+    moveSpeed: 1.4, deposit: 4, decay: 0.92, diffusion: 0.7
+  },
+  network: {
+    sensorAngle: 15, sensorDist: 15, rotSpeed: 55,
+    moveSpeed: 2.0, deposit: 7, decay: 0.94, diffusion: 0.5
+  },
+  maze: {
+    sensorAngle: 15, sensorDist: 10, rotSpeed: 70,
+    moveSpeed: 0.6, deposit: 12, decay: 0.96, diffusion: 0.3
   }
 };
 
@@ -258,7 +307,7 @@ class PhysarumSim {
     this.gl = canvas.getContext('webgl2', {
       antialias: false,
       alpha: false,
-      preserveDrawingBuffer: false,
+      preserveDrawingBuffer: true,
       powerPreference: 'high-performance'
     });
     if (!this.gl) throw new Error('WebGL2 not supported');
@@ -276,6 +325,7 @@ class PhysarumSim {
     this.params = { ...PRESETS.organic };
     this.agentCountIdx = 4; // 500K default
     this.trailSize = 2048;
+    this.paletteIdx = 0; // 0=FunForrest, 1=Bioluminescence, 2=Ember, 3=Ocean, 4=Monochrome
 
     this.resize();
     this.initShaders();
@@ -560,8 +610,43 @@ class PhysarumSim {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.trailTex[this.trailIdx]);
     gl.uniform1i(prog.uniforms.u_trail, 0);
+    gl.uniform1i(prog.uniforms.u_palette, this.paletteIdx);
 
     this.drawQuad();
+  }
+
+  exportPNG() {
+    // Render one frame to get current state on the canvas
+    this.passDisplay();
+    const gl = this.gl;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+
+    // Flip vertically (WebGL reads bottom-up)
+    const rowSize = w * 4;
+    const tmp = new Uint8Array(rowSize);
+    for (let y = 0; y < h / 2; y++) {
+      const topOff = y * rowSize;
+      const botOff = (h - 1 - y) * rowSize;
+      tmp.set(pixels.subarray(topOff, topOff + rowSize));
+      pixels.copyWithin(topOff, botOff, botOff + rowSize);
+      pixels.set(tmp, botOff);
+    }
+
+    const c2d = document.createElement('canvas');
+    c2d.width = w;
+    c2d.height = h;
+    const ctx = c2d.getContext('2d');
+    const imgData = ctx.createImageData(w, h);
+    imgData.data.set(pixels);
+    ctx.putImageData(imgData, 0, 0);
+
+    const link = document.createElement('a');
+    link.download = 'physarum-' + Date.now() + '.png';
+    link.href = c2d.toDataURL('image/png');
+    link.click();
   }
 
   addFood(normX, normY) {
@@ -738,6 +823,21 @@ class PhysarumSim {
         btn.classList.add('active');
       });
     });
+
+    // Palettes
+    document.querySelectorAll('#palettes button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.paletteIdx = parseInt(btn.dataset.palette);
+        document.querySelectorAll('#palettes button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    // Export
+    const exportBtn = document.getElementById('exportBtn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => this.exportPNG());
+    }
 
     // Initialize display
     this.syncControls();
